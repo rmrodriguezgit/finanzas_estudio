@@ -316,6 +316,33 @@
                                     </div>
                                 </div>
                             </div>
+                            
+                            <div class="row mt-3">
+                                <div class="col-lg-6">
+                                    <div class="card mb-3">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-wave-square"></i> RSI (14) - Niveles sugeridos 30/70
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="rsiChart" style="width: 100%; min-height: 250px;"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-lg-6">
+                                    <div class="card mb-3">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-wave-square"></i> MACD (12, 26, 9)
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="macdChart" style="width: 100%; min-height: 250px;"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                         
                         <!-- Pestaña 3: Indicadores -->
@@ -638,6 +665,61 @@ function calculateEMA(values, period) {
     return result;
 }
 
+function calculateRSI(values, period = 14) {
+    const result = [];
+    const gains = [];
+    const losses = [];
+    
+    for (let i = 0; i < values.length; i++) {
+        if (i === 0 || values[i] == null || values[i-1] == null) {
+            result.push(null);
+            continue;
+        }
+        const change = values[i] - values[i - 1];
+        gains.push(Math.max(change, 0));
+        losses.push(Math.max(-change, 0));
+        
+        if (gains.length > period) {
+            gains.shift();
+            losses.shift();
+        }
+        
+        if (gains.length === period) {
+            const avgGain = gains.reduce((a, b) => a + b, 0) / period;
+            const avgLoss = losses.reduce((a, b) => a + b, 0) / period;
+            
+            if (avgLoss === 0) {
+                result.push(100);
+            } else {
+                const rs = avgGain / avgLoss;
+                result.push(100 - (100 / (1 + rs)));
+            }
+        } else {
+            result.push(null);
+        }
+    }
+    
+    return result;
+}
+
+function calculateMACDSeries(values, fast = 12, slow = 26, signal = 9) {
+    const emaFast = calculateEMA(values, fast);
+    const emaSlow = calculateEMA(values, slow);
+    const macdLine = emaFast.map((fastVal, idx) => {
+        const slowVal = emaSlow[idx];
+        if (fastVal == null || slowVal == null) return null;
+        return fastVal - slowVal;
+    });
+    const signalLine = calculateEMA(macdLine, signal);
+    const histogram = macdLine.map((macdVal, idx) => {
+        const signalVal = signalLine[idx];
+        if (macdVal == null || signalVal == null) return null;
+        return macdVal - signalVal;
+    });
+    
+    return {macdLine, signalLine, histogram};
+}
+
 // Función principal para cargar análisis técnico
 function loadTechnicalAnalysis() {
     const ticker = document.getElementById('tickerInput').value.toUpperCase();
@@ -944,6 +1026,8 @@ function updateChart(analysis) {
     const ema10 = calculateEMA(closes, 10);
     const ema20 = calculateEMA(closes, 20);
     const ema50 = calculateEMA(closes, 50);
+    const rsiSeries = calculateRSI(closes, 14);
+    const macdSeries = calculateMACDSeries(closes, 12, 26, 9);
     
     const showSMA = document.getElementById('showSMA').checked;
     const showEMA = document.getElementById('showEMA').checked;
@@ -1096,7 +1180,126 @@ function updateChart(analysis) {
     
     // Renderizar gráfico
     Plotly.newPlot('technicalChart', traces, layout);
+    renderRsiChart(dates, rsiSeries);
+    renderMacdChart(dates, macdSeries);
     currentChart = traces;
+}
+
+function renderRsiChart(dates, rsiValues) {
+    const container = document.getElementById('rsiChart');
+    if (!container || !dates.length) return;
+    
+    const trace = {
+        x: dates,
+        y: rsiValues,
+        type: 'scatter',
+        mode: 'lines',
+        name: 'RSI 14',
+        line: {color: '#9b59b6', width: 2}
+    };
+    
+    const overbought = {
+        x: [dates[0], dates[dates.length - 1]],
+        y: [70, 70],
+        type: 'scatter',
+        mode: 'lines',
+        name: 'Sobrecompra (70)',
+        line: {color: '#e74c3c', dash: 'dot'},
+        hoverinfo: 'skip'
+    };
+    
+    const oversold = {
+        x: [dates[0], dates[dates.length - 1]],
+        y: [30, 30],
+        type: 'scatter',
+        mode: 'lines',
+        name: 'Sobreventa (30)',
+        line: {color: '#2ecc71', dash: 'dot'},
+        hoverinfo: 'skip'
+    };
+    
+    const layout = {
+        margin: {t: 30, r: 20, b: 30, l: 40},
+        yaxis: {
+            title: 'RSI',
+            range: [0, 100],
+            tickvals: [0, 30, 50, 70, 100]
+        },
+        xaxis: {showticklabels: false},
+        legend: {orientation: 'h'},
+        hovermode: 'x unified',
+        shapes: [
+            {
+                type: 'rect',
+                xref: 'paper',
+                x0: 0,
+                x1: 1,
+                y0: 30,
+                y1: 70,
+                fillcolor: 'rgba(46, 204, 113, 0.05)',
+                line: {width: 0}
+            }
+        ]
+    };
+    
+    Plotly.newPlot('rsiChart', [trace, overbought, oversold], layout, {responsive: true});
+}
+
+function renderMacdChart(dates, macdSeries) {
+    const container = document.getElementById('macdChart');
+    if (!container || !dates.length) return;
+    
+    const macdLine = {
+        x: dates,
+        y: macdSeries.macdLine,
+        type: 'scatter',
+        mode: 'lines',
+        name: 'MACD',
+        line: {color: '#2980b9', width: 2}
+    };
+    
+    const signalLine = {
+        x: dates,
+        y: macdSeries.signalLine,
+        type: 'scatter',
+        mode: 'lines',
+        name: 'Señal',
+        line: {color: '#c0392b', width: 1.5}
+    };
+    
+    const histogramColors = (macdSeries.histogram || []).map(val => 
+        val >= 0 ? 'rgba(46, 204, 113, 0.6)' : 'rgba(231, 76, 60, 0.6)'
+    );
+    
+    const histogramTrace = {
+        x: dates,
+        y: macdSeries.histogram,
+        type: 'bar',
+        name: 'Histograma',
+        marker: {color: histogramColors},
+        opacity: 0.6
+    };
+    
+    const zeroLine = {
+        x: [dates[0], dates[dates.length - 1]],
+        y: [0, 0],
+        type: 'scatter',
+        mode: 'lines',
+        name: 'Línea 0',
+        line: {color: '#95a5a6', dash: 'dot'},
+        hoverinfo: 'skip'
+    };
+    
+    const layout = {
+        margin: {t: 30, r: 20, b: 30, l: 40},
+        yaxis: {title: 'MACD'},
+        xaxis: {showticklabels: false},
+        barmode: 'overlay',
+        hovermode: 'x unified',
+        legend: {orientation: 'h'}
+    };
+    
+    Plotly.newPlot('macdChart', [histogramTrace, macdLine, signalLine, zeroLine], layout, {responsive: true});
 }
 
 // Cambiar tipo de gráfico
