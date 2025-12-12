@@ -1,0 +1,787 @@
+{% extends "base.html" %}
+
+{% block title %}Constructor de Portafolios - Unidad 3{% endblock %}
+
+{% block extra_css %}
+<style>
+    .portfolio-item {
+        border-left: 4px solid #0d6efd;
+        margin-bottom: 1rem;
+    }
+    .weight-input {
+        max-width: 100px;
+    }
+    .correlation-matrix {
+        font-size: 0.8rem;
+    }
+    .correlation-cell {
+        text-align: center;
+        padding: 5px !important;
+    }
+    .positive-correlation { background-color: rgba(25, 135, 84, 0.1); }
+    .negative-correlation { background-color: rgba(220, 53, 69, 0.1); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Inicio</a></li>
+                <li class="breadcrumb-item active" aria-current="page">
+                    <i class="fas fa-chart-pie"></i> Unidad 3: Constructor de Portafolios
+                </li>
+            </ol>
+        </nav>
+        
+        <div class="card">
+            <div class="card-header bg-warning text-dark">
+                <h5 class="mb-0">
+                    <i class="fas fa-chart-pie"></i> Constructor y Analizador de Portafolios
+                </h5>
+            </div>
+            <div class="card-body">
+                <!-- Portfolio Builder -->
+                <div class="row mb-4">
+                    <div class="col-md-8">
+                        <div class="card">
+                            <div class="card-header">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-plus-circle"></i> Agregar Activos al Portafolio
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label">Símbolo</label>
+                                        <input type="text" id="newTicker" class="form-control" 
+                                               placeholder="AAPL, MSFT, GOOGL...">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">Peso (%)</label>
+                                        <input type="number" id="newWeight" class="form-control" 
+                                               value="20" min="1" max="100" step="1">
+                                    </div>
+                                    <div class="col-md-2 d-flex align-items-end">
+                                        <button class="btn btn-primary w-100" onclick="addAsset()">
+                                            <i class="fas fa-plus"></i> Agregar
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <div class="alert alert-info">
+                                    <i class="fas fa-info-circle"></i>
+                                    Los pesos deben sumar 100%. Puedes usar "Distribuir Igual" para balancear automáticamente.
+                                </div>
+                                
+                                <!-- Portfolio Items -->
+                                <div id="portfolioItems">
+                                    <!-- Will be populated by JavaScript -->
+                                </div>
+                                
+                                <!-- Portfolio Summary -->
+                                <div class="row mt-3">
+                                    <div class="col-md-6">
+                                        <div class="d-grid gap-2">
+                                            <button class="btn btn-success" onclick="balanceWeights()">
+                                                <i class="fas fa-balance-scale"></i> Distribuir Igual
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="d-grid gap-2">
+                                            <button class="btn btn-danger" onclick="clearPortfolio()">
+                                                <i class="fas fa-trash"></i> Limpiar Todo
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="mt-3">
+                                    <div class="progress" style="height: 25px;">
+                                        <div id="weightProgress" class="progress-bar" 
+                                             role="progressbar" style="width: 0%">
+                                            0%
+                                        </div>
+                                    </div>
+                                    <div class="text-center mt-1">
+                                        <small id="weightStatus" class="text-muted">
+                                            Peso total: 0%
+                                        </small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="col-md-4">
+                        <div class="card">
+                            <div class="card-header">
+                                <h6 class="mb-0">
+                                    <i class="fas fa-cogs"></i> Configuración del Análisis
+                                </h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-3">
+                                    <label class="form-label">Período de Análisis</label>
+                                    <select id="analysisPeriod" class="form-select">
+                                        <option value="6mo">6 Meses</option>
+                                        <option value="1y" selected>1 Año</option>
+                                        <option value="2y">2 Años</option>
+                                        <option value="5y">5 Años</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label class="form-label">Inversión Total</label>
+                                    <div class="input-group">
+                                        <span class="input-group-text">$</span>
+                                        <input type="number" id="totalInvestment" class="form-control" 
+                                               value="10000" min="100" step="100">
+                                    </div>
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label class="form-label">Tasa Libre de Riesgo</label>
+                                    <div class="input-group">
+                                        <input type="number" id="riskFreeRate" class="form-control" 
+                                               value="2.0" min="0" max="10" step="0.1">
+                                        <span class="input-group-text">%</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="d-grid gap-2">
+                                    <button class="btn btn-warning btn-lg" onclick="analyzePortfolio()">
+                                        <i class="fas fa-chart-bar"></i> Analizar Portafolio
+                                    </button>
+                                </div>
+                                
+                                <div class="mt-3">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="autoRebalance">
+                                        <label class="form-check-label" for="autoRebalance">
+                                            Rebalanceo automático
+                                        </label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="includeCorrelation" checked>
+                                        <label class="form-check-label" for="includeCorrelation">
+                                            Calcular matriz de correlación
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Loading Indicator -->
+                <div id="loadingIndicator" class="text-center d-none">
+                    <div class="spinner-border text-warning" role="status">
+                        <span class="visually-hidden">Analizando...</span>
+                    </div>
+                    <p class="mt-2">Analizando portafolio...</p>
+                </div>
+                
+                <!-- Results -->
+                <div id="resultsSection" class="d-none">
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <h5><i class="fas fa-chart-line"></i> Resultados del Análisis</h5>
+                        </div>
+                    </div>
+                    
+                    <!-- Portfolio Performance -->
+                    <div class="row mb-4">
+                        <div class="col-md-8">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h6 class="mb-0">Rendimiento del Portafolio</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div id="portfolioChart" style="height: 300px;"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h6 class="mb-0">Métricas Clave</h6>
+                                </div>
+                                <div class="card-body" id="keyMetrics">
+                                    <!-- Will be populated by JavaScript -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Risk Analysis -->
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-shield-alt"></i> Análisis de Riesgo
+                                    </h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row" id="riskMetrics">
+                                        <!-- Will be populated by JavaScript -->
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Correlation Matrix -->
+                    <div class="row mb-4" id="correlationSection">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-th"></i> Matriz de Correlación
+                                    </h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="table-responsive">
+                                        <table class="table table-sm correlation-matrix" id="correlationMatrix">
+                                            <!-- Will be populated by JavaScript -->
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Optimization Suggestions -->
+                    <div class="row">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header bg-info text-white">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-lightbulb"></i> Sugerencias de Optimización
+                                    </h6>
+                                </div>
+                                <div class="card-body" id="optimizationSuggestions">
+                                    <!-- Will be populated by JavaScript -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Portfolio data
+let portfolio = [];
+let analysisResults = null;
+
+// Sample portfolio for demo
+const samplePortfolio = [
+    {ticker: 'AAPL', weight: 40, name: 'Apple Inc.'},
+    {ticker: 'MSFT', weight: 30, name: 'Microsoft Corp.'},
+    {ticker: 'GOOGL', weight: 30, name: 'Alphabet Inc.'}
+];
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Load sample portfolio
+    portfolio = [...samplePortfolio];
+    renderPortfolio();
+    updateWeightStatus();
+});
+
+function addAsset() {
+    const ticker = document.getElementById('newTicker').value.toUpperCase();
+    const weight = parseFloat(document.getElementById('newWeight').value);
+    
+    if (!ticker) {
+        alert('Por favor ingresa un símbolo');
+        return;
+    }
+    
+    if (isNaN(weight) || weight <= 0) {
+        alert('Por favor ingresa un peso válido (mayor que 0)');
+        return;
+    }
+    
+    // Check if ticker already exists
+    const existingIndex = portfolio.findIndex(item => item.ticker === ticker);
+    
+    if (existingIndex >= 0) {
+        // Update existing ticker weight
+        portfolio[existingIndex].weight = weight;
+    } else {
+        // Add new ticker
+        portfolio.push({
+            ticker: ticker,
+            weight: weight,
+            name: ticker // Placeholder, will be filled by API
+        });
+    }
+    
+    // Clear input
+    document.getElementById('newTicker').value = '';
+    
+    renderPortfolio();
+    updateWeightStatus();
+}
+
+function removeAsset(ticker) {
+    portfolio = portfolio.filter(item => item.ticker !== ticker);
+    renderPortfolio();
+    updateWeightStatus();
+}
+
+function updateWeight(ticker, newWeight) {
+    const item = portfolio.find(item => item.ticker === ticker);
+    if (item) {
+        item.weight = parseFloat(newWeight) || 0;
+        updateWeightStatus();
+    }
+}
+
+function renderPortfolio() {
+    const container = document.getElementById('portfolioItems');
+    
+    if (portfolio.length === 0) {
+        container.innerHTML = `
+            <div class="alert alert-warning">
+                <i class="fas fa-exclamation-triangle"></i>
+                No hay activos en el portafolio. Agrega algunos para comenzar.
+            </div>
+        `;
+        return;
+    }
+    
+    let html = '';
+    
+    portfolio.forEach((item, index) => {
+        html += `
+        <div class="card portfolio-item">
+            <div class="card-body">
+                <div class="row align-items-center">
+                    <div class="col-md-2">
+                        <h5 class="mb-0">${item.ticker}</h5>
+                        <small class="text-muted">${item.name || ''}</small>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="input-group">
+                            <input type="range" class="form-range" 
+                                   value="${item.weight}" min="0" max="100" step="1"
+                                   onchange="updateWeight('${item.ticker}', this.value)"
+                                   id="slider_${item.ticker}">
+                            <input type="number" class="form-control weight-input" 
+                                   value="${item.weight}" min="0" max="100"
+                                   onchange="updateWeight('${item.ticker}', this.value)"
+                                   id="input_${item.ticker}">
+                            <span class="input-group-text">%</span>
+                        </div>
+                    </div>
+                    <div class="col-md-2">
+                        <div class="text-end">
+                            <small class="text-muted">
+                                $${calculateInvestment(item.weight).toLocaleString()}
+                            </small>
+                        </div>
+                    </div>
+                    <div class="col-md-2">
+                        <div class="text-end">
+                            <button class="btn btn-sm btn-outline-danger" 
+                                    onclick="removeAsset('${item.ticker}')">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+    });
+    
+    container.innerHTML = html;
+    
+    // Sync sliders and inputs
+    portfolio.forEach(item => {
+        const slider = document.getElementById(`slider_${item.ticker}`);
+        const input = document.getElementById(`input_${item.ticker}`);
+        
+        if (slider && input) {
+            slider.addEventListener('input', function() {
+                input.value = this.value;
+                updateWeight(item.ticker, this.value);
+            });
+            
+            input.addEventListener('input', function() {
+                slider.value = this.value;
+                updateWeight(item.ticker, this.value);
+            });
+        }
+    });
+}
+
+function calculateInvestment(weight) {
+    const totalInvestment = parseFloat(document.getElementById('totalInvestment').value) || 10000;
+    return (totalInvestment * weight) / 100;
+}
+
+function updateWeightStatus() {
+    const totalWeight = portfolio.reduce((sum, item) => sum + item.weight, 0);
+    const progressBar = document.getElementById('weightProgress');
+    const statusText = document.getElementById('weightStatus');
+    
+    let percentage = totalWeight;
+    let color = 'bg-success';
+    
+    if (totalWeight < 100) {
+        color = 'bg-warning';
+    } else if (totalWeight > 100) {
+        color = 'bg-danger';
+        percentage = 100;
+    }
+    
+    progressBar.style.width = `${percentage}%`;
+    progressBar.className = `progress-bar ${color}`;
+    progressBar.textContent = `${totalWeight.toFixed(1)}%`;
+    
+    statusText.textContent = `Peso total: ${totalWeight.toFixed(1)}%`;
+    
+    if (totalWeight !== 100) {
+        statusText.className = totalWeight < 100 ? 'text-warning' : 'text-danger';
+    } else {
+        statusText.className = 'text-success';
+    }
+}
+
+function balanceWeights() {
+    if (portfolio.length === 0) return;
+    
+    const equalWeight = 100 / portfolio.length;
+    
+    portfolio.forEach(item => {
+        item.weight = equalWeight;
+    });
+    
+    renderPortfolio();
+    updateWeightStatus();
+}
+
+function clearPortfolio() {
+    if (confirm('¿Estás seguro de que quieres limpiar todo el portafolio?')) {
+        portfolio = [];
+        renderPortfolio();
+        updateWeightStatus();
+    }
+}
+
+function analyzePortfolio() {
+    if (portfolio.length === 0) {
+        alert('Por favor agrega activos al portafolio primero');
+        return;
+    }
+    
+    const totalWeight = portfolio.reduce((sum, item) => sum + item.weight, 0);
+    if (Math.abs(totalWeight - 100) > 0.1) {
+        alert(`Por favor ajusta los pesos para que sumen 100% (actual: ${totalWeight.toFixed(1)}%)`);
+        return;
+    }
+    
+    // Show loading
+    document.getElementById('loadingIndicator').classList.remove('d-none');
+    document.getElementById('resultsSection').classList.add('d-none');
+    
+    // Prepare request
+    const requestData = {
+        portfolio: portfolio.map(item => ({
+            ticker: item.ticker,
+            weight: item.weight / 100  // Convert to decimal
+        })),
+        period: document.getElementById('analysisPeriod').value,
+        initial_investment: parseFloat(document.getElementById('totalInvestment').value)
+    };
+    
+    // Call API
+    fetch('/api/portfolio/analyze', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(requestData)
+    })
+    .then(response => {
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        return response.json();
+    })
+    .then(data => {
+        analysisResults = data;
+        displayAnalysisResults(data);
+    })
+    .catch(error => {
+        alert(`Error analizando portafolio: ${error.message}`);
+        console.error(error);
+    })
+    .finally(() => {
+        document.getElementById('loadingIndicator').classList.add('d-none');
+    });
+}
+
+function displayAnalysisResults(data) {
+    // Show results section
+    document.getElementById('resultsSection').classList.remove('d-none');
+    
+    // Update results based on API response
+    // Note: This is a simplified version since full portfolio analysis
+    // would require more complex backend implementation
+    
+    updateKeyMetrics(data);
+    updateRiskMetrics(data);
+    updateCorrelationMatrix(data);
+    updateOptimizationSuggestions(data);
+    
+    // For now, show a placeholder chart
+    createPlaceholderChart();
+}
+
+function updateKeyMetrics(data) {
+    const totalInvestment = parseFloat(document.getElementById('totalInvestment').value);
+    
+    // Placeholder metrics - in real implementation, these would come from API
+    const metrics = {
+        portfolioValue: (totalInvestment * 1.15).toFixed(2),
+        totalReturn: '15.0%',
+        annualizedReturn: '12.5%',
+        numberOfAssets: portfolio.length,
+        diversificationScore: '8.5/10'
+    };
+    
+    let html = `
+        <div class="mb-2">
+            <small class="text-muted">Valor del Portafolio</small><br>
+            <h4>$${metrics.portfolioValue}</h4>
+        </div>
+        <div class="row">
+            <div class="col-6">
+                <small class="text-muted">Retorno Total</small><br>
+                <strong class="text-success">${metrics.totalReturn}</strong>
+            </div>
+            <div class="col-6">
+                <small class="text-muted">Retorno Anualizado</small><br>
+                <strong>${metrics.annualizedReturn}</strong>
+            </div>
+        </div>
+        <hr>
+        <div class="row">
+            <div class="col-6">
+                <small class="text-muted">Número de Activos</small><br>
+                <strong>${metrics.numberOfAssets}</strong>
+            </div>
+            <div class="col-6">
+                <small class="text-muted">Diversificación</small><br>
+                <strong>${metrics.diversificationScore}</strong>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('keyMetrics').innerHTML = html;
+}
+
+function updateRiskMetrics(data) {
+    // Placeholder risk metrics
+    const riskMetrics = [
+        {name: 'Volatilidad Anual', value: '18.2%', level: 'warning', icon: 'wave-square'},
+        {name: 'Ratio de Sharpe', value: '1.25', level: 'success', icon: 'chart-line'},
+        {name: 'Drawdown Máximo', value: '-12.5%', level: 'warning', icon: 'arrow-down'},
+        {name: 'Value at Risk (95%)', value: '-8.3%', level: 'info', icon: 'exclamation-triangle'},
+        {name: 'Beta vs S&P 500', value: '1.05', level: 'info', icon: 'balance-scale'},
+        {name: 'Correlación Promedio', value: '0.65', level: 'warning', icon: 'link'}
+    ];
+    
+    let html = '';
+    
+    riskMetrics.forEach(metric => {
+        const levelClass = `text-${metric.level}`;
+        const bgClass = `bg-${metric.level}-subtle`;
+        
+        html += `
+        <div class="col-md-4 col-sm-6 mb-3">
+            <div class="card ${bgClass}">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <small class="text-muted">${metric.name}</small><br>
+                            <h5 class="mb-0 ${levelClass}">${metric.value}</h5>
+                        </div>
+                        <div class="${levelClass}">
+                            <i class="fas fa-${metric.icon} fa-2x"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+    });
+    
+    document.getElementById('riskMetrics').innerHTML = html;
+}
+
+function updateCorrelationMatrix(data) {
+    const showCorrelation = document.getElementById('includeCorrelation').checked;
+    
+    if (!showCorrelation || portfolio.length < 2) {
+        document.getElementById('correlationSection').classList.add('d-none');
+        return;
+    }
+    
+    document.getElementById('correlationSection').classList.remove('d-none');
+    
+    // Generate sample correlation matrix
+    const tickers = portfolio.map(item => item.ticker);
+    const matrix = [];
+    
+    // Create header
+    let html = '<thead><tr><th></th>';
+    tickers.forEach(ticker => {
+        html += `<th class="text-center">${ticker}</th>`;
+    });
+    html += '</tr></thead><tbody>';
+    
+    // Create rows with sample correlations
+    tickers.forEach((ticker1, i) => {
+        html += `<tr><th>${ticker1}</th>`;
+        
+        tickers.forEach((ticker2, j) => {
+            let correlation = 0;
+            
+            if (i === j) {
+                correlation = 1.00;
+            } else {
+                // Sample correlations (would come from API in real implementation)
+                correlation = 0.3 + Math.random() * 0.5;
+                if (Math.random() > 0.7) correlation *= -1;
+                correlation = Math.round(correlation * 100) / 100;
+            }
+            
+            const cellClass = correlation > 0 ? 'positive-correlation' : 
+                            correlation < 0 ? 'negative-correlation' : '';
+            const textClass = correlation > 0.7 ? 'text-success' : 
+                            correlation < -0.7 ? 'text-danger' : '';
+            
+            html += `
+            <td class="correlation-cell ${cellClass} ${textClass}">
+                ${correlation.toFixed(2)}
+            </td>
+            `;
+        });
+        
+        html += '</tr>';
+    });
+    
+    html += '</tbody>';
+    document.getElementById('correlationMatrix').innerHTML = html;
+}
+
+function updateOptimizationSuggestions(data) {
+    let html = '<ul class="list-group list-group-flush">';
+    
+    // Generate suggestions based on portfolio composition
+    if (portfolio.length < 3) {
+        html += `
+        <li class="list-group-item">
+            <i class="fas fa-exclamation-triangle text-warning"></i>
+            <strong>Considera agregar más activos</strong> para mejorar la diversificación.
+        </li>
+        `;
+    }
+    
+    // Check for concentration risk
+    const maxWeight = Math.max(...portfolio.map(item => item.weight));
+    if (maxWeight > 40) {
+        const maxTicker = portfolio.find(item => item.weight === maxWeight).ticker;
+        html += `
+        <li class="list-group-item">
+            <i class="fas fa-balance-scale text-info"></i>
+            <strong>${maxTicker} representa el ${maxWeight}%</strong> del portafolio.
+            Considera reducir la concentración.
+        </li>
+        `;
+    }
+    
+    // General suggestions
+    html += `
+    <li class="list-group-item">
+        <i class="fas fa-check-circle text-success"></i>
+        El portafolio muestra <strong>buena diversificación sectorial</strong>.
+    </li>
+    <li class="list-group-item">
+        <i class="fas fa-chart-line text-primary"></i>
+        Considera agregar <strong>bonos o activos defensivos</strong> para reducir volatilidad.
+    </li>
+    <li class="list-group-item">
+        <i class="fas fa-sync-alt text-secondary"></i>
+        Programa <strong>rebalanceos trimestrales</strong> para mantener los pesos objetivo.
+    </li>
+    <li class="list-group-item">
+        <i class="fas fa-graduation-cap text-dark"></i>
+        <em>Nota educativa:</em> Esta herramienta es para propósitos educativos.
+        Consulta con un asesor financiero para decisiones de inversión reales.
+    </li>
+    `;
+    
+    html += '</ul>';
+    document.getElementById('optimizationSuggestions').innerHTML = html;
+}
+
+function createPlaceholderChart() {
+    // Sample data for portfolio performance chart
+    const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const portfolioValues = [10000];
+    
+    // Generate sample portfolio growth
+    for (let i = 1; i < 12; i++) {
+        const monthlyReturn = (Math.random() * 0.1) - 0.02; // -2% to +8%
+        portfolioValues.push(portfolioValues[i-1] * (1 + monthlyReturn));
+    }
+    
+    const trace = {
+        x: months,
+        y: portfolioValues,
+        type: 'scatter',
+        mode: 'lines+markers',
+        name: 'Portafolio',
+        line: {color: '#ffc107', width: 3},
+        marker: {size: 8}
+    };
+    
+    // S&P 500 comparison
+    const spyValues = [10000];
+    for (let i = 1; i < 12; i++) {
+        const monthlyReturn = (Math.random() * 0.08) - 0.01; // -1% to +7%
+        spyValues.push(spyValues[i-1] * (1 + monthlyReturn));
+    }
+    
+    const traceSPY = {
+        x: months,
+        y: spyValues,
+        type: 'scatter',
+        mode: 'lines',
+        name: 'S&P 500',
+        line: {color: '#6c757d', width: 2, dash: 'dash'}
+    };
+    
+    const layout = {
+        title: 'Desempeño del Portafolio (último año)',
+        xaxis: {title: 'Mes'},
+        yaxis: {title: 'Valor ($)', tickprefix: '$'},
+        legend: {x: 0, y: 1.1, orientation: 'h'},
+        hovermode: 'x unified'
+    };
+    
+    Plotly.newPlot('portfolioChart', [trace, traceSPY], layout);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,603 @@
+{% extends "base.html" %}
+
+{% block title %}Simulador de Estrategias - Unidad 2{% endblock %}
+
+{% block extra_css %}
+<style>
+    .strategy-card {
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+    .strategy-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    }
+    .strategy-card.active {
+        border-color: #0d6efd;
+        border-width: 2px;
+    }
+    .comparison-bar {
+        height: 30px;
+        border-radius: 15px;
+        overflow: hidden;
+    }
+    .result-card {
+        border-left: 4px solid #0d6efd;
+    }
+    .positive { color: #198754; }
+    .negative { color: #dc3545; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Inicio</a></li>
+                <li class="breadcrumb-item active" aria-current="page">
+                    <i class="fas fa-chess-board"></i> Unidad 2: Simulador de Estrategias
+                </li>
+            </ol>
+        </nav>
+        
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-chart-line"></i> Simulador de Estrategias de Inversión
+                </h5>
+            </div>
+            <div class="card-body">
+                <!-- Configuration -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3">
+                        <label class="form-label">Símbolo</label>
+                        <input type="text" id="tickerInput" class="form-control" 
+                               value="{{ request.args.get('ticker', 'AAPL') }}">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Período de Simulación</label>
+                        <select id="periodSelect" class="form-select">
+                            <option value="1y">1 Año</option>
+                            <option value="2y">2 Años</option>
+                            <option value="5y" selected>5 Años</option>
+                            <option value="10y">10 Años</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Inversión Inicial</label>
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+                            <input type="number" id="initialInvestment" class="form-control" 
+                                   value="10000" min="100" step="100">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Inversión Mensual (DCA)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+                            <input type="number" id="monthlyInvestment" class="form-control" 
+                                   value="1000" min="10" step="10">
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Strategy Selection -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <h6><i class="fas fa-chess-queen"></i> Selecciona Estrategias a Comparar</h6>
+                        <div class="row">
+                            <div class="col-md-4 mb-3">
+                                <div class="card strategy-card active" 
+                                     onclick="toggleStrategy('buy_hold')" 
+                                     id="strategy_buy_hold">
+                                    <div class="card-body text-center">
+                                        <h5><i class="fas fa-holdings"></i></h5>
+                                        <h6>Buy & Hold</h6>
+                                        <p class="text-muted small">
+                                            Inversión total al inicio, mantener a largo plazo
+                                        </p>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" 
+                                                   id="check_buy_hold" checked>
+                                            <label class="form-check-label" for="check_buy_hold">
+                                                Incluir en simulación
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div class="card strategy-card" 
+                                     onclick="toggleStrategy('dca')" 
+                                     id="strategy_dca">
+                                    <div class="card-body text-center">
+                                        <h5><i class="fas fa-calendar-alt"></i></h5>
+                                        <h6>Dollar Cost Averaging</h6>
+                                        <p class="text-muted small">
+                                            Inversión periódica constante (mensual)
+                                        </p>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" 
+                                                   id="check_dca" checked>
+                                            <label class="form-check-label" for="check_dca">
+                                                Incluir en simulación
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div class="card strategy-card disabled" 
+                                     id="strategy_momentum">
+                                    <div class="card-body text-center">
+                                        <h5><i class="fas fa-bolt"></i></h5>
+                                        <h6>Momentum</h6>
+                                        <p class="text-muted small">
+                                            Seguir tendencias alcistas (próximamente)
+                                        </p>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" disabled>
+                                            <label class="form-check-label text-muted">
+                                                Disponible pronto
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Run Simulation Button -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <div class="d-grid">
+                            <button class="btn btn-success btn-lg" onclick="runSimulation()">
+                                <i class="fas fa-play-circle"></i> Ejecutar Simulación
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Loading Indicator -->
+                <div id="loadingIndicator" class="text-center d-none">
+                    <div class="spinner-border text-success" role="status">
+                        <span class="visually-hidden">Simulando...</span>
+                    </div>
+                    <p class="mt-2">Simulando estrategias...</p>
+                </div>
+                
+                <!-- Results -->
+                <div id="resultsSection" class="d-none">
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <h5><i class="fas fa-chart-bar"></i> Resultados de la Simulación</h5>
+                        </div>
+                    </div>
+                    
+                    <!-- Summary Cards -->
+                    <div class="row mb-4" id="summaryCards">
+                        <!-- Will be populated by JavaScript -->
+                    </div>
+                    
+                    <!-- Comparison Chart -->
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h6 class="mb-0">Comparación Visual</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div id="comparisonChart" style="height: 400px;"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Detailed Results -->
+                    <div class="row">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h6 class="mb-0">Métricas Detalladas</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="table-responsive">
+                                        <table class="table table-hover" id="detailedResults">
+                                            <thead>
+                                                <tr>
+                                                    <th>Métrica</th>
+                                                    <th>Buy & Hold</th>
+                                                    <th>Dollar Cost Averaging</th>
+                                                    <th>Diferencia</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="resultsTableBody">
+                                                <!-- Will be populated by JavaScript -->
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Insights -->
+                    <div class="row mt-4">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header bg-info text-white">
+                                    <h6 class="mb-0">
+                                        <i class="fas fa-lightbulb"></i> Insights y Recomendaciones
+                                    </h6>
+                                </div>
+                                <div class="card-body" id="insightsSection">
+                                    <!-- Will be populated by JavaScript -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let simulationResults = null;
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Load ticker from URL if present
+    const urlParams = new URLSearchParams(window.location.search);
+    const ticker = urlParams.get('ticker');
+    
+    if (ticker) {
+        document.getElementById('tickerInput').value = ticker.toUpperCase();
+    }
+});
+
+function toggleStrategy(strategyId) {
+    const card = document.getElementById(`strategy_${strategyId}`);
+    const checkbox = document.getElementById(`check_${strategyId}`);
+    
+    if (card.classList.contains('disabled')) return;
+    
+    if (card.classList.contains('active')) {
+        card.classList.remove('active');
+        checkbox.checked = false;
+    } else {
+        card.classList.add('active');
+        checkbox.checked = true;
+    }
+}
+
+function runSimulation() {
+    const ticker = document.getElementById('tickerInput').value.toUpperCase();
+    const period = document.getElementById('periodSelect').value;
+    const initialInvestment = parseFloat(document.getElementById('initialInvestment').value);
+    const monthlyInvestment = parseFloat(document.getElementById('monthlyInvestment').value);
+    
+    // Validate
+    if (!ticker) {
+        alert('Por favor ingresa un símbolo');
+        return;
+    }
+    
+    // Show loading
+    document.getElementById('loadingIndicator').classList.remove('d-none');
+    document.getElementById('resultsSection').classList.add('d-none');
+    
+    // Prepare request
+    const requestData = {
+        ticker: ticker,
+        period: period,
+        initial_investment: initialInvestment,
+        monthly_investment: monthlyInvestment
+    };
+    
+    // Call API
+    fetch('/api/strategies/compare', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(requestData)
+    })
+    .then(response => {
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        return response.json();
+    })
+    .then(data => {
+        simulationResults = data;
+        displayResults(data);
+    })
+    .catch(error => {
+        alert(`Error en simulación: ${error.message}`);
+    })
+    .finally(() => {
+        document.getElementById('loadingIndicator').classList.add('d-none');
+    });
+}
+
+function displayResults(data) {
+    // Show results section
+    document.getElementById('resultsSection').classList.remove('d-none');
+    
+    // Update summary cards
+    updateSummaryCards(data);
+    
+    // Create comparison chart
+    createComparisonChart(data);
+    
+    // Update detailed table
+    updateDetailedTable(data);
+    
+    // Generate insights
+    generateInsights(data);
+}
+
+function updateSummaryCards(data) {
+    const bh = data.strategies.buy_hold;
+    const dca = data.strategies.dca;
+    
+    let html = '';
+    
+    // Buy & Hold Card
+    if (bh) {
+        const returnClass = bh.total_return >= 0 ? 'positive' : 'negative';
+        html += `
+        <div class="col-md-4 mb-3">
+            <div class="card result-card">
+                <div class="card-body">
+                    <h5 class="card-title">Buy & Hold</h5>
+                    <h2 class="card-text ${returnClass}">$${bh.final_value.toLocaleString()}</h2>
+                    <p class="card-text">
+                        <span class="${returnClass}">${bh.total_return}%</span> retorno total
+                    </p>
+                    <div class="small text-muted">
+                        <div>CAGR: ${bh.cagr}%</div>
+                        <div>Drawdown Máx: ${bh.max_drawdown}%</div>
+                        <div>Inversión: $${bh.initial_investment.toLocaleString()}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+    }
+    
+    // DCA Card
+    if (dca) {
+        const returnClass = dca.total_return >= 0 ? 'positive' : 'negative';
+        html += `
+        <div class="col-md-4 mb-3">
+            <div class="card result-card">
+                <div class="card-body">
+                    <h5 class="card-title">Dollar Cost Averaging</h5>
+                    <h2 class="card-text ${returnClass}">$${dca.final_value.toLocaleString()}</h2>
+                    <p class="card-text">
+                        <span class="${returnClass}">${dca.total_return}%</span> retorno total
+                    </p>
+                    <div class="small text-muted">
+                        <div>CAGR: ${dca.cagr}%</div>
+                        <div>Drawdown Máx: ${dca.max_drawdown}%</div>
+                        <div>Inversión total: $${dca.initial_investment.toLocaleString()}</div>
+                        <div>${dca.trades_count} aportes mensuales</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+    }
+    
+    // Winner Card
+    if (bh && dca) {
+        const winner = bh.final_value > dca.final_value ? 'Buy & Hold' : 'DCA';
+        const difference = Math.abs(bh.final_value - dca.final_value);
+        const differencePct = ((difference / Math.min(bh.final_value, dca.final_value)) * 100).toFixed(1);
+        
+        html += `
+        <div class="col-md-4 mb-3">
+            <div class="card bg-light">
+                <div class="card-body text-center">
+                    <h5 class="card-title">
+                        <i class="fas fa-trophy"></i> Estrategia Ganadora
+                    </h5>
+                    <h3 class="card-text text-success">${winner}</h3>
+                    <div class="mt-3">
+                        <div>Diferencia: $${difference.toLocaleString()}</div>
+                        <div>(${differencePct}%)</div>
+                    </div>
+                    <div class="mt-3 small text-muted">
+                        Período: ${data.period}<br>
+                        ${new Date(data.analysis_date).toLocaleDateString()}
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+    }
+    
+    document.getElementById('summaryCards').innerHTML = html;
+}
+
+function createComparisonChart(data) {
+    if (!data.strategies.buy_hold || !data.strategies.dca) return;
+    
+    const bh = data.strategies.buy_hold;
+    const dca = data.strategies.dca;
+    
+    const strategies = ['Buy & Hold', 'DCA'];
+    const finalValues = [bh.final_value, dca.final_value];
+    const returns = [bh.total_return, dca.total_return];
+    
+    // Create traces for bar chart
+    const valueTrace = {
+        x: strategies,
+        y: finalValues,
+        type: 'bar',
+        name: 'Valor Final ($)',
+        marker: {color: ['#0d6efd', '#198754']}
+    };
+    
+    const returnTrace = {
+        x: strategies,
+        y: returns,
+        type: 'bar',
+        name: 'Retorno Total (%)',
+        yaxis: 'y2',
+        marker: {color: ['#6c757d', '#6c757d']}
+    };
+    
+    const layout = {
+        title: 'Comparación de Estrategias',
+        yaxis: {title: 'Valor Final ($)'},
+        yaxis2: {
+            title: 'Retorno Total (%)',
+            overlaying: 'y',
+            side: 'right'
+        },
+        legend: {x: 0, y: 1.1, orientation: 'h'},
+        barmode: 'group'
+    };
+    
+    Plotly.newPlot('comparisonChart', [valueTrace, returnTrace], layout);
+}
+
+function updateDetailedTable(data) {
+    const bh = data.strategies.buy_hold;
+    const dca = data.strategies.dca;
+    
+    if (!bh || !dca) return;
+    
+    const metrics = [
+        {name: 'Valor Final', bh: `$${bh.final_value.toLocaleString()}`, 
+         dca: `$${dca.final_value.toLocaleString()}`, 
+         diff: formatDifference(bh.final_value, dca.final_value, '$')},
+        {name: 'Retorno Total', bh: `${bh.total_return}%`, 
+         dca: `${dca.total_return}%`, 
+         diff: formatDifference(bh.total_return, dca.total_return, '%')},
+        {name: 'CAGR', bh: `${bh.cagr}%`, dca: `${dca.cagr}%`, 
+         diff: formatDifference(bh.cagr, dca.cagr, '%')},
+        {name: 'Drawdown Máximo', bh: `${bh.max_drawdown}%`, 
+         dca: `${dca.max_drawdown}%`, 
+         diff: formatDifference(bh.max_drawdown, dca.max_drawdown, '%', true)},
+        {name: 'Volatilidad', bh: `${bh.volatility}%`, 
+         dca: `${dca.volatility}%`, 
+         diff: formatDifference(bh.volatility, dca.volatility, '%', true)},
+        {name: 'Inversión Total', bh: `$${bh.initial_investment.toLocaleString()}`, 
+         dca: `$${dca.initial_investment.toLocaleString()}`, 
+         diff: formatDifference(bh.initial_investment, dca.initial_investment, '$')}
+    ];
+    
+    let html = '';
+    metrics.forEach(metric => {
+        const diffClass = metric.diff.includes('+') ? 'positive' : 'negative';
+        html += `
+        <tr>
+            <td><strong>${metric.name}</strong></td>
+            <td>${metric.bh}</td>
+            <td>${metric.dca}</td>
+            <td class="${diffClass}">${metric.diff}</td>
+        </tr>
+        `;
+    });
+    
+    document.getElementById('resultsTableBody').innerHTML = html;
+}
+
+function formatDifference(bhVal, dcaVal, suffix = '', invertBetter = false) {
+    const diff = bhVal - dcaVal;
+    const absDiff = Math.abs(diff);
+    
+    let sign = diff > 0 ? '+' : '';
+    let better = diff > 0;
+    
+    if (invertBetter) {
+        better = !better;
+        sign = diff < 0 ? '+' : '';
+    }
+    
+    const betterClass = better ? 'positive' : 'negative';
+    const betterText = better ? '(mejor)' : '(peor)';
+    
+    return `<span class="${betterClass}">${sign}${absDiff.toFixed(2)}${suffix} ${betterText}</span>`;
+}
+
+function generateInsights(data) {
+    const bh = data.strategies.buy_hold;
+    const dca = data.strategies.dca;
+    
+    if (!bh || !dca) return;
+    
+    let insights = '<ul class="list-group list-group-flush">';
+    
+    // Determine which strategy performed better
+    if (bh.final_value > dca.final_value) {
+        const diff = ((bh.final_value - dca.final_value) / dca.final_value * 100).toFixed(1);
+        insights += `
+        <li class="list-group-item">
+            <i class="fas fa-check-circle text-success"></i>
+            <strong>Buy & Hold superó a DCA</strong> por ${diff}% en este período.
+        </li>
+        `;
+    } else {
+        const diff = ((dca.final_value - bh.final_value) / bh.final_value * 100).toFixed(1);
+        insights += `
+        <li class="list-group-item">
+            <i class="fas fa-check-circle text-success"></i>
+            <strong>DCA superó a Buy & Hold</strong> por ${diff}% en este período.
+        </li>
+        `;
+    }
+    
+    // Risk insights
+    if (bh.max_drawdown < dca.max_drawdown) {
+        insights += `
+        <li class="list-group-item">
+            <i class="fas fa-shield-alt text-info"></i>
+            Buy & Hold mostró <strong>menor drawdown máximo</strong> (${bh.max_drawdown}% vs ${dca.max_drawdown}%).
+        </li>
+        `;
+    }
+    
+    // Market condition insights
+    const marketReturn = data.market_metrics?.total_return_percent || 0;
+    if (bh.total_return > marketReturn) {
+        insights += `
+        <li class="list-group-item">
+            <i class="fas fa-chart-line text-primary"></i>
+            Ambas estrategias <strong>superaron el mercado</strong> (${marketReturn}%).
+        </li>
+        `;
+    }
+    
+    // Psychological insights
+    insights += `
+    <li class="list-group-item">
+        <i class="fas fa-brain text-warning"></i>
+        DCA requiere <strong>disciplina psicológica</strong> para invertir consistentemente en todas las condiciones de mercado.
+    </li>
+    <li class="list-group-item">
+        <i class="fas fa-history text-secondary"></i>
+        El desempeño relativo puede variar significativamente según el período y activo analizado.
+    </li>
+    `;
+    
+    // Educational note
+    insights += `
+    <li class="list-group-item">
+        <i class="fas fa-graduation-cap text-dark"></i>
+        <em>Nota educativa:</em> Esta simulación es para propósitos educativos. 
+        Resultados pasados no garantizan desempeño futuro.
+    </li>
+    `;
+    
+    insights += '</ul>';
+    
+    document.getElementById('insightsSection').innerHTML = insights;
+}
+</script>
+{% endblock %}

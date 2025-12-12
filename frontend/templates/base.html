@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Finanzas Cuantitativas{% endblock %}</title>
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Plotly.js -->
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="{{ url_for('index') }}">
+                <i class="fas fa-chart-line"></i> Finanzas Cuantitativas
+            </a>
+            
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}" 
+                           href="{{ url_for('index') }}">
+                            <i class="fas fa-home"></i> Inicio
+                        </a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="unitsDropdown" role="button" 
+                           data-bs-toggle="dropdown">
+                            <i class="fas fa-book"></i> Unidades
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li><h6 class="dropdown-header">Implementadas</h6></li>
+                            <li><a class="dropdown-item" href="{{ url_for('data_explorer') }}">
+                                <span class="badge bg-success">U1</span> Fundamentos y Datos
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('strategy_simulator_page') }}">
+                                <span class="badge bg-success">U2</span> Estrategias
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('portfolio_builder') }}">
+                                <span class="badge bg-success">U3</span> Portafolios
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><h6 class="dropdown-header">Próximamente</h6></li>
+                            <li><a class="dropdown-item disabled" href="#">
+                                <span class="badge bg-secondary">U4</span> Análisis Técnico
+                            </a></li>
+                            <li><a class="dropdown-item disabled" href="#">
+                                <span class="badge bg-secondary">U5</span> FOREX
+                            </a></li>
+                            <li><a class="dropdown-item disabled" href="#">
+                                <span class="badge bg-secondary">U6</span> Series Temporales
+                            </a></li>
+                        </ul>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" data-bs-toggle="modal" data-bs-target="#aboutModal">
+                            <i class="fas fa-info-circle"></i> Acerca de
+                        </a>
+                    </li>
+                </ul>
+                
+                <div class="navbar-text">
+                    <small class="text-white">Basado en temario educativo</small>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container-fluid mt-3">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="alert alert-{{ category if category != 'message' else 'info' }} alert-dismissible fade show">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+        
+        {% block content %}{% endblock %}
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer mt-5 py-3 bg-light">
+        <div class="container">
+            <div class="row">
+                <div class="col-md-6">
+                    <span class="text-muted">
+                        <i class="fas fa-code"></i> Desarrollado con Flask & Python
+                    </span>
+                </div>
+                <div class="col-md-6 text-end">
+                    <span class="text-muted">
+                        <i class="fas fa-sync-alt"></i> Datos en tiempo real via yfinance
+                    </span>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- About Modal -->
+    <div class="modal fade" id="aboutModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="fas fa-chart-line"></i> Finanzas Cuantitativas
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>
+                        <strong>Aplicación educativa</strong> basada en temario de finanzas cuantitativas.
+                        Transforma notebooks Jupyter en aplicación web interactiva.
+                    </p>
+                    <p>
+                        <strong>Unidades implementadas:</strong>
+                    </p>
+                    <ul>
+                        <li>Unidad 1: Fundamentos y Minería de Datos</li>
+                        <li>Unidad 2: Estrategias de Inversión</li>
+                        <li>Unidad 3: Portafolio y Gestión del Riesgo</li>
+                    </ul>
+                    <p class="text-muted">
+                        <small>
+                            <i class="fas fa-exclamation-triangle"></i>
+                            Esta es una herramienta educativa. No es asesoramiento financiero.
+                        </small>
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <!-- Custom JS -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    
+    {% block extra_js %}{% endblock %}
+    
+    <!-- API Status Check -->
+    <script>
+        // Verificar estado de la API al cargar
+        document.addEventListener('DOMContentLoaded', function() {
+            fetch('/api/health')
+                .then(response => response.json())
+                .then(data => {
+                    console.log('API Status:', data.status);
+                })
+                .catch(error => {
+                    console.warn('API no disponible:', error);
+                });
+        });
+    </script>
+</body>
+</html>

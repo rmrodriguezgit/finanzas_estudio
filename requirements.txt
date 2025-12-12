@@ -1,0 +1,23 @@
+# Backend principal
+Flask==2.3.3
+Flask-CORS==4.0.0
+python-dotenv==1.0.0
+Werkzeug==2.3.7
+Jinja2==3.1.2
+
+# Data & Analysis
+pandas==2.0.3
+numpy==1.24.3
+yfinance==0.2.28
+
+# Visualization
+plotly==5.15.0
+matplotlib==3.7.2
+
+# Notebook integration
+nbformat==5.9.2
+ipykernel==6.24.0
+
+# Development
+python-dateutil==2.8.2
+pytz==2023.3

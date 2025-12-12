@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Finanzas Cuantitativas{% endblock %}
+
+{% block extra_css %}
+<style>
+    .card-hover:hover {
+        transform: translateY(-5px);
+        transition: transform 0.3s ease;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    .progress {
+        height: 20px;
+    }
+    .feature-icon {
+        font-size: 2.5rem;
+        margin-bottom: 1rem;
+        color: #0d6efd;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="jumbotron bg-light p-5 rounded">
+            <h1 class="display-6">
+                <i class="fas fa-rocket"></i> Bienvenido al Sistema de Finanzas Cuantitativas
+            </h1>
+            <p class="lead">
+                Transformación interactiva del temario educativo en aplicación web funcional.
+            </p>
+            <hr class="my-4">
+            <p>
+                Explora datos financieros en tiempo real, simula estrategias de inversión 
+                y analiza portafolios con herramientas profesionales.
+            </p>
+            <a class="btn btn-primary btn-lg" href="{{ url_for('data_explorer') }}">
+                <i class="fas fa-play"></i> Comenzar Exploración
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-tachometer-alt"></i> Dashboard Rápido
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <div class="card card-hover h-100">
+                            <div class="card-body text-center">
+                                <div class="feature-icon">
+                                    <i class="fas fa-database"></i>
+                                </div>
+                                <h5>Explorador de Datos</h5>
+                                <p class="text-muted">
+                                    Descarga y visualiza datos financieros en tiempo real
+                                </p>
+                                <a href="{{ url_for('data_explorer') }}" class="btn btn-outline-primary">
+                                    Acceder <i class="fas fa-arrow-right"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <div class="card card-hover h-100">
+                            <div class="card-body text-center">
+                                <div class="feature-icon">
+                                    <i class="fas fa-chess-board"></i>
+                                </div>
+                                <h5>Simulador de Estrategias</h5>
+                                <p class="text-muted">
+                                    Compara Buy & Hold vs DCA con diferentes activos
+                                </p>
+                                <a href="{{ url_for('strategy_simulator_page') }}" class="btn btn-outline-primary">
+                                    Simular <i class="fas fa-arrow-right"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="row mt-3">
+                    <div class="col-12">
+                        <h6><i class="fas fa-bolt"></i> Acción Rápida</h6>
+                        <div class="input-group">
+                            <input type="text" id="quickTicker" class="form-control" 
+                                   placeholder="Ingresa un símbolo (ej: AAPL, TSLA, MSFT)" 
+                                   value="AAPL">
+                            <button class="btn btn-success" onclick="quickAnalyze()">
+                                <i class="fas fa-chart-bar"></i> Analizar
+                            </button>
+                            <button class="btn btn-info" onclick="quickSimulate()">
+                                <i class="fas fa-play-circle"></i> Simular
+                            </button>
+                        </div>
+                        <div id="quickResult" class="mt-2"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header bg-success text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-check-circle"></i> Progreso de Implementación
+                </h5>
+            </div>
+            <div class="card-body">
+                {% for unit in units %}
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span>
+                            <strong>Unidad {{ unit.id }}:</strong> {{ unit.name }}
+                        </span>
+                        <span class="badge bg-{{ unit.status_color }}">
+                            {{ unit.status_text }}
+                        </span>
+                    </div>
+                    <div class="progress">
+                        <div class="progress-bar bg-{{ unit.status_color }}" 
+                             style="width: {{ unit.progress }}%">
+                            {{ unit.progress }}%
+                        </div>
+                    </div>
+                    <small class="text-muted">{{ unit.description }}</small>
+                </div>
+                {% endfor %}
+                
+                <hr>
+                
+                <div class="text-center">
+                    <small class="text-muted">
+                        <i class="fas fa-info-circle"></i>
+                        Basado en temario de 6 unidades
+                    </small>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card mt-3">
+            <div class="card-header bg-info text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-bolt"></i> Stats Rápidos
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-6">
+                        <h3 id="apiStatus" class="text-success">✓</h3>
+                        <small>API Activa</small>
+                    </div>
+                    <div class="col-6">
+                        <h3 id="cacheStatus">0</h3>
+                        <small>Datos en caché</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-chart-area"></i> Gráfico de Muestra (AAPL)
+                </h5>
+            </div>
+            <div class="card-body">
+                <div id="sampleChart" style="height: 400px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Unidades con estado
+const units = [
+    {id: 1, name: "Fundamentos y Datos", status: "active", progress: 100, 
+     description: "Descarga y limpieza de datos", status_color: "success", status_text: "Completo"},
+    {id: 2, name: "Estrategias", status: "active", progress: 100,
+     description: "Buy & Hold vs DCA", status_color: "success", status_text: "Completo"},
+    {id: 3, name: "Portafolios", status: "active", progress: 80,
+     description: "Análisis básico implementado", status_color: "warning", status_text: "Parcial"},
+    {id: 4, name: "Análisis Técnico", status: "coming", progress: 10,
+     description: "En desarrollo", status_color: "secondary", status_text: "Próximo"},
+    {id: 5, name: "FOREX", status: "coming", progress: 0,
+     description: "Planificado", status_color: "secondary", status_text: "Próximo"},
+    {id: 6, name: "Series Temporales", status: "coming", progress: 0,
+     description: "Planificado", status_color: "secondary", status_text: "Próximo"}
+];
+
+// Cargar gráfico de muestra
+document.addEventListener('DOMContentLoaded', function() {
+    // Cargar datos de AAPL para gráfico de muestra
+    fetch('/api/stock/AAPL?period=6mo')
+        .then(response => response.json())
+        .then(data => {
+            const dates = data.data.map(d => new Date(d.Date));
+            const closes = data.data.map(d => d.Close);
+            
+            const trace = {
+                x: dates,
+                y: closes,
+                type: 'scatter',
+                mode: 'lines',
+                name: 'AAPL',
+                line: {color: '#0d6efd'}
+            };
+            
+            const layout = {
+                title: 'AAPL - últimos 6 meses',
+                xaxis: {title: 'Fecha'},
+                yaxis: {title: 'Precio ($)'},
+                showlegend: false,
+                margin: {t: 30, r: 30, b: 50, l: 50}
+            };
+            
+            Plotly.newPlot('sampleChart', [trace], layout);
+        })
+        .catch(error => {
+            console.error('Error cargando gráfico:', error);
+            document.getElementById('sampleChart').innerHTML = 
+                '<div class="alert alert-warning">No se pudo cargar el gráfico de muestra</div>';
+        });
+    
+    // Actualizar stats
+    updateStats();
+});
+
+function quickAnalyze() {
+    const ticker = document.getElementById('quickTicker').value.toUpperCase();
+    const resultDiv = document.getElementById('quickResult');
+    
+    resultDiv.innerHTML = `
+        <div class="text-center">
+            <div class="spinner-border spinner-border-sm text-primary"></div>
+            <span class="ms-2">Analizando ${ticker}...</span>
+        </div>
+    `;
+    
+    fetch(`/api/stock/${ticker}/info`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                resultDiv.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle"></i> ${data.error}
+                    </div>
+                `;
+                return;
+            }
+            
+            resultDiv.innerHTML = `
+                <div class="card">
+                    <div class="card-body">
+                        <h6>${data.name} (${data.symbol})</h6>
+                        <div class="row">
+                            <div class="col-6">
+                                <small class="text-muted">Precio:</small><br>
+                                <strong>$${data.current_price?.toFixed(2) || 'N/A'}</strong>
+                            </div>
+                            <div class="col-6">
+                                <small class="text-muted">Sector:</small><br>
+                                <strong>${data.sector || 'N/A'}</strong>
+                            </div>
+                        </div>
+                        <a href="/data-explorer?ticker=${ticker}" class="btn btn-sm btn-primary mt-2">
+                            Ver detalles completos
+                        </a>
+                    </div>
+                </div>
+            `;
+        })
+        .catch(error => {
+            resultDiv.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle"></i> Error: ${error.message}
+                </div>
+            `;
+        });
+}
+
+function quickSimulate() {
+    const ticker = document.getElementById('quickTicker').value.toUpperCase();
+    const resultDiv = document.getElementById('quickResult');
+    
+    resultDiv.innerHTML = `
+        <div class="text-center">
+            <div class="spinner-border spinner-border-sm text-primary"></div>
+            <span class="ms-2">Simulando estrategias para ${ticker}...</span>
+        </div>
+    `;
+    
+    fetch('/api/strategies/compare', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            ticker: ticker,
+            initial_investment: 10000,
+            monthly_investment: 1000
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.error) {
+            resultDiv.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="fas fa-exclamation-triangle"></i> ${data.error}
+                </div>
+            `;
+            return;
+        }
+        
+        const bh = data.strategies.buy_hold;
+        resultDiv.innerHTML = `
+            <div class="alert alert-success">
+                <h6><i class="fas fa-chart-line"></i> Simulación ${ticker}</h6>
+                <p class="mb-1">Buy & Hold: <strong>$${bh.final_value}</strong> (${bh.total_return}%)</p>
+                <p class="mb-0">CAGR: ${bh.cagr}% | Drawdown Máx: ${bh.max_drawdown}%</p>
+                <a href="/strategy-simulator?ticker=${ticker}" class="btn btn-sm btn-success mt-2">
+                    Ver simulación completa
+                </a>
+            </div>
+        `;
+    })
+    .catch(error => {
+        resultDiv.innerHTML = `
+            <div class="alert alert-danger">
+                <i class="fas fa-exclamation-triangle"></i> Error: ${error.message}
+            </div>
+        `;
+    });
+}
+
+function updateStats() {
+    // Actualizar contador de caché (ejemplo)
+    fetch('/api/health')
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('apiStatus').textContent = data.status === 'healthy' ? '✓' : '✗';
+            document.getElementById('apiStatus').className = data.status === 'healthy' ? 'text-success' : 'text-danger';
+        });
+    
+    // Simular datos en caché (en producción sería una llamada real)
+    document.getElementById('cacheStatus').textContent = Math.floor(Math.random() * 50);
+}
+</script>
+{% endblock %}

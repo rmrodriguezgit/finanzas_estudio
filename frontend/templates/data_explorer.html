@@ -1,0 +1,390 @@
+{% extends "base.html" %}
+
+{% block title %}Explorador de Datos - Unidad 1{% endblock %}
+
+{% block extra_css %}
+<style>
+    #mainChart {
+        height: 500px;
+    }
+    .data-table {
+        font-size: 0.85rem;
+    }
+    .metric-card {
+        transition: all 0.3s ease;
+    }
+    .metric-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Inicio</a></li>
+                <li class="breadcrumb-item active" aria-current="page">
+                    <i class="fas fa-database"></i> Unidad 1: Explorador de Datos
+                </li>
+            </ol>
+        </nav>
+        
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">
+                    <i class="fas fa-search"></i> Explorador de Datos Financieros
+                </h5>
+            </div>
+            <div class="card-body">
+                <!-- Controls -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3">
+                        <label class="form-label">Símbolo</label>
+                        <input type="text" id="tickerInput" class="form-control" 
+                               value="{{ request.args.get('ticker', 'AAPL') }}" 
+                               placeholder="AAPL, MSFT, GOOGL...">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Período</label>
+                        <select id="periodSelect" class="form-select">
+                            <option value="1mo">1 Mes</option>
+                            <option value="3mo">3 Meses</option>
+                            <option value="6mo">6 Meses</option>
+                            <option value="1y" selected>1 Año</option>
+                            <option value="2y">2 Años</option>
+                            <option value="5y">5 Años</option>
+                            <option value="10y">10 Años</option>
+                            <option value="max">Máximo</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Intervalo</label>
+                        <select id="intervalSelect" class="form-select">
+                            <option value="1d">Diario</option>
+                            <option value="1wk">Semanal</option>
+                            <option value="1mo">Mensual</option>
+                            <option value="1h">Horario</option>
+                            <option value="5m">5 Minutos</option>
+                            <option value="15m">15 Minutos</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button class="btn btn-primary w-100" onclick="loadData()">
+                            <i class="fas fa-sync-alt"></i> Cargar Datos
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Loading Indicator -->
+                <div id="loadingIndicator" class="text-center d-none">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                    <p class="mt-2">Descargando y procesando datos...</p>
+                </div>
+                
+                <!-- Error Display -->
+                <div id="errorDisplay" class="alert alert-danger d-none"></div>
+                
+                <!-- Chart -->
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <div id="mainChart"></div>
+                    </div>
+                </div>
+                
+                <!-- Metrics -->
+                <div class="row mb-4" id="metricsRow">
+                    <!-- Metrics will be populated here -->
+                </div>
+                
+                <!-- Data Table -->
+                <div class="card">
+                    <div class="card-header">
+                        <h6 class="mb-0">
+                            <i class="fas fa-table"></i> Datos Crudos
+                            <small class="float-end" id="dataCount"></small>
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover data-table" id="dataTable">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Apertura</th>
+                                        <th>Máximo</th>
+                                        <th>Mínimo</th>
+                                        <th>Cierre</th>
+                                        <th>Volumen</th>
+                                        <th>Returns</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dataTableBody">
+                                    <!-- Data will be populated here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Actions -->
+                <div class="row mt-4">
+                    <div class="col-md-6">
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-success" onclick="exportData()">
+                                <i class="fas fa-download"></i> Exportar a CSV
+                            </button>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-info" onclick="analyzeData()">
+                                <i class="fas fa-chart-bar"></i> Análisis Avanzado
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Global variables
+let currentData = null;
+let currentTicker = '';
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Load initial data if ticker is in URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const ticker = urlParams.get('ticker');
+    
+    if (ticker) {
+        document.getElementById('tickerInput').value = ticker.toUpperCase();
+    }
+    
+    loadData();
+});
+
+function loadData() {
+    const ticker = document.getElementById('tickerInput').value.toUpperCase();
+    const period = document.getElementById('periodSelect').value;
+    const interval = document.getElementById('intervalSelect').value;
+    
+    // Validation
+    if (!ticker) {
+        showError('Por favor ingresa un símbolo válido');
+        return;
+    }
+    
+    // Show loading
+    document.getElementById('loadingIndicator').classList.remove('d-none');
+    document.getElementById('errorDisplay').classList.add('d-none');
+    currentTicker = ticker;
+    
+    // Fetch data
+    fetch(`/api/stock/${ticker}?period=${period}&interval=${interval}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            currentData = data;
+            renderChart(data);
+            renderMetrics(data);
+            renderTable(data);
+            updateDataCount(data);
+            
+            // Update URL without reload
+            const newUrl = `${window.location.pathname}?ticker=${ticker}`;
+            window.history.pushState({path: newUrl}, '', newUrl);
+        })
+        .catch(error => {
+            showError(`Error cargando datos: ${error.message}`);
+        })
+        .finally(() => {
+            document.getElementById('loadingIndicator').classList.add('d-none');
+        });
+}
+
+function renderChart(data) {
+    const dates = data.data.map(d => new Date(d.Date));
+    const closes = data.data.map(d => d.Close);
+    const volumes = data.data.map(d => d.Volume);
+    
+    // Create traces
+    const priceTrace = {
+        x: dates,
+        y: closes,
+        type: 'scatter',
+        mode: 'lines',
+        name: 'Precio',
+        yaxis: 'y1',
+        line: {color: '#0d6efd', width: 2}
+    };
+    
+    const volumeTrace = {
+        x: dates,
+        y: volumes,
+        type: 'bar',
+        name: 'Volumen',
+        yaxis: 'y2',
+        marker: {color: 'rgba(100, 100, 100, 0.3)'}
+    };
+    
+    const layout = {
+        title: `${data.ticker} - ${data.period}`,
+        xaxis: {
+            title: 'Fecha',
+            type: 'date',
+            rangeslider: {visible: true}
+        },
+        yaxis: {
+            title: 'Precio ($)',
+            side: 'left',
+            showgrid: false
+        },
+        yaxis2: {
+            title: 'Volumen',
+            overlaying: 'y',
+            side: 'right',
+            showgrid: false
+        },
+        legend: {x: 0, y: 1.1, orientation: 'h'},
+        margin: {t: 50, r: 50, b: 50, l: 50},
+        hovermode: 'x unified'
+    };
+    
+    Plotly.newPlot('mainChart', [priceTrace, volumeTrace], layout);
+}
+
+function renderMetrics(data) {
+    if (!data.data || data.data.length === 0) return;
+    
+    const prices = data.data.map(d => d.Close);
+    const firstPrice = prices[0];
+    const lastPrice = prices[prices.length - 1];
+    const maxPrice = Math.max(...prices);
+    const minPrice = Math.min(...prices);
+    const totalReturn = ((lastPrice - firstPrice) / firstPrice) * 100;
+    
+    // Calculate volatility (simplified)
+    const returns = [];
+    for (let i = 1; i < prices.length; i++) {
+        returns.push((prices[i] - prices[i-1]) / prices[i-1]);
+    }
+    const volatility = returns.length > 0 ? 
+        Math.std(returns) * Math.sqrt(252) * 100 : 0;
+    
+    const metrics = [
+        {title: 'Precio Actual', value: `$${lastPrice.toFixed(2)}`, color: 'primary', icon: 'dollar-sign'},
+        {title: 'Retorno Total', value: `${totalReturn.toFixed(2)}%`, 
+         color: totalReturn >= 0 ? 'success' : 'danger', icon: 'percentage'},
+        {title: 'Máximo', value: `$${maxPrice.toFixed(2)}`, color: 'info', icon: 'arrow-up'},
+        {title: 'Mínimo', value: `$${minPrice.toFixed(2)}`, color: 'warning', icon: 'arrow-down'},
+        {title: 'Volatilidad Anual', value: `${volatility.toFixed(2)}%`, color: 'secondary', icon: 'wave-square'},
+        {title: 'Días de Datos', value: data.data.length, color: 'dark', icon: 'calendar-alt'}
+    ];
+    
+    let html = '';
+    metrics.forEach(metric => {
+        html += `
+        <div class="col-md-2 col-sm-4 col-6 mb-3">
+            <div class="card metric-card border-${metric.color}">
+                <div class="card-body text-center">
+                    <div class="text-${metric.color} mb-2">
+                        <i class="fas fa-${metric.icon} fa-2x"></i>
+                    </div>
+                    <h6 class="card-title">${metric.title}</h6>
+                    <h4 class="card-text">${metric.value}</h4>
+                </div>
+            </div>
+        </div>
+        `;
+    });
+    
+    document.getElementById('metricsRow').innerHTML = html;
+}
+
+function renderTable(data) {
+    const tbody = document.getElementById('dataTableBody');
+    tbody.innerHTML = '';
+    
+    // Show only last 20 rows for performance
+    const displayData = data.data.slice(-20);
+    
+    displayData.forEach(row => {
+        const date = new Date(row.Date).toLocaleDateString();
+        const returns = row.Returns ? (row.Returns * 100).toFixed(2) + '%' : 'N/A';
+        const returnsClass = row.Returns >= 0 ? 'text-success' : 'text-danger';
+        
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td>${date}</td>
+            <td>$${row.Open?.toFixed(2) || ''}</td>
+            <td>$${row.High?.toFixed(2) || ''}</td>
+            <td>$${row.Low?.toFixed(2) || ''}</td>
+            <td><strong>$${row.Close?.toFixed(2) || ''}</strong></td>
+            <td>${row.Volume?.toLocaleString() || ''}</td>
+            <td class="${returnsClass}">${returns}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function updateDataCount(data) {
+    document.getElementById('dataCount').textContent = 
+        `${data.data.length} registros | ${data.start_date} a ${data.end_date}`;
+}
+
+function exportData() {
+    if (!currentTicker) {
+        showError('No hay datos para exportar');
+        return;
+    }
+    
+    const period = document.getElementById('periodSelect').value;
+    
+    fetch(`/api/export/${currentTicker}?period=${period}`)
+        .then(response => response.json())
+        .then(data => {
+            alert(`Datos exportados exitosamente: ${data.filename}`);
+        })
+        .catch(error => {
+            showError(`Error exportando: ${error.message}`);
+        });
+}
+
+function analyzeData() {
+    if (!currentTicker) {
+        showError('Carga datos primero');
+        return;
+    }
+    
+    // Redirect to strategy simulator with current ticker
+    window.location.href = `/strategy-simulator?ticker=${currentTicker}`;
+}
+
+function showError(message) {
+    const errorDiv = document.getElementById('errorDisplay');
+    errorDiv.textContent = message;
+    errorDiv.classList.remove('d-none');
+}
+
+// Add std method to Math if not exists
+if (!Math.std) {
+    Math.std = function(arr) {
+        const mean = arr.reduce((a, b) => a + b) / arr.length;
+        return Math.sqrt(arr.reduce((sq, n) => sq + Math.pow(n - mean, 2), 0) / arr.length);
+    };
+}
+</script>
+{% endblock %}
