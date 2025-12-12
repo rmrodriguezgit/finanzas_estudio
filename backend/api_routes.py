@@ -62,6 +62,7 @@ def get_stock_data(ticker):
             'data_points': len(df),
             'start_date': df.index[0].isoformat(),
             'end_date': df.index[-1].isoformat(),
+            'data_source': df.attrs.get('source', 'unknown'),
             'columns': list(df.columns),
             'data': json.loads(df.reset_index().to_json(orient='records', date_format='iso'))
         }

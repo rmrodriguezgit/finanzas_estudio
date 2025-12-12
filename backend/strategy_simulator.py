@@ -153,26 +153,27 @@ class StrategySimulator:
         end = df_filtered.index[-1]
         
         while current_date <= end:
-            # Ajustar día del mes
+            month_start = current_date.replace(day=1)
             try:
-                investment_date = current_date.replace(day=investment_day)
-                if investment_date > end:
-                    break
-                if investment_date in prices.index:
-                    investment_dates.append(investment_date)
-                elif (investment_date + timedelta(days=1)) in prices.index:
-                    investment_dates.append(investment_date + timedelta(days=1))
+                investment_date = month_start.replace(day=investment_day)
             except ValueError:
-                # Si el día no existe en el mes (ej: 31), usar último día
-                last_day = (current_date + timedelta(days=32)).replace(day=1) - timedelta(days=1)
-                if last_day in prices.index:
-                    investment_dates.append(last_day)
-            
-            # Avanzar al siguiente mes
-            if current_date.month == 12:
-                current_date = current_date.replace(year=current_date.year + 1, month=1)
+                # Día no existe, usar último día del mes
+                next_month_start = (month_start + timedelta(days=32)).replace(day=1)
+                investment_date = next_month_start - timedelta(days=1)
             else:
-                current_date = current_date.replace(month=current_date.month + 1)
+                next_month_start = (month_start + timedelta(days=32)).replace(day=1)
+            
+            if investment_date > end:
+                break
+            
+            if investment_date in prices.index:
+                investment_dates.append(investment_date)
+            elif (investment_date + timedelta(days=1)) in prices.index:
+                investment_dates.append(investment_date + timedelta(days=1))
+            elif (investment_date - timedelta(days=1)) in prices.index:
+                investment_dates.append(investment_date - timedelta(days=1))
+            
+            current_date = next_month_start
         
         # Simular inversiones
         total_invested = 0

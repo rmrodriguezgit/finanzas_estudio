@@ -190,11 +190,18 @@ function loadData() {
     
     // Fetch data
     fetch(`/api/stock/${ticker}?period=${period}&interval=${interval}`)
-        .then(response => {
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
+        .then(async response => {
+            let payload = null;
+            try {
+                payload = await response.json();
+            } catch (err) {
+                // Si la respuesta no es JSON, mantiene payload como null
             }
-            return response.json();
+            if (!response.ok) {
+                const message = payload?.error || `Error HTTP ${response.status}`;
+                throw new Error(message);
+            }
+            return payload;
         })
         .then(data => {
             currentData = data;

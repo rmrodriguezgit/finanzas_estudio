@@ -22,9 +22,10 @@ class Config:
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16MB
     RATE_LIMIT_DEFAULT = "100 per hour"
     
-    # API
+    # API / Datos
     YFINANCE_CACHE_DURATION = int(os.environ.get('CACHE_DURATION', 3600))  # 1 hora
     API_TIMEOUT = 30
+    ALLOW_SAMPLE_DATA = os.environ.get('ALLOW_SAMPLE_DATA', 'true').lower() in ('1', 'true', 'yes')
     
     # Paths
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
