@@ -64,8 +64,8 @@
                             <li><a class="dropdown-item" href="{{ url_for('candle_patterns_page') }}">
                                 <span class="badge bg-success">U4</span> Patrones de Velas
                             </a></li>
-                            <li><a class="dropdown-item disabled" href="#">
-                                <span class="badge bg-secondary">U5</span> FOREX
+                            <li><a class="dropdown-item {% if request.endpoint == 'forex_derivatives_page' %}active{% endif %}" href="{{ url_for('forex_derivatives_page') }}">
+                                <span class="badge bg-success">U5</span> FOREX y Derivados
                             </a></li>
                             <li><a class="dropdown-item" href="{{ url_for('time_series_page') }}">
                                 <span class="badge bg-success">U6</span> Series Temporales

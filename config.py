@@ -24,6 +24,9 @@ class Config:
     
     # API / Datos
     YFINANCE_CACHE_DURATION = int(os.environ.get('CACHE_DURATION', 3600))  # 1 hora
+    YFINANCE_MAX_RETRIES = int(os.environ.get('YF_MAX_RETRIES', 3))
+    YFINANCE_RETRY_BACKOFF = float(os.environ.get('YF_RETRY_BACKOFF', 1.5))
+    YFINANCE_RATE_LIMIT_COOLDOWN = int(os.environ.get('YF_RATE_LIMIT_COOLDOWN', 120))
     API_TIMEOUT = 30
     ALLOW_SAMPLE_DATA = os.environ.get('ALLOW_SAMPLE_DATA', 'true').lower() in ('1', 'true', 'yes')
     

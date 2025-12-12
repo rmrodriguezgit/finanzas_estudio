@@ -11,7 +11,9 @@ import os
 from typing import Dict, List, Optional, Tuple
 import hashlib
 import pickle
+import time
 from config import Config
+from backend.yfinance_utils import RateLimitState, is_rate_limit_error
 
 
 class DataManager:
@@ -31,6 +33,10 @@ class DataManager:
         self.in_memory_cache: Dict[str, Tuple[datetime, pd.DataFrame]] = {}
         self.cache_duration = timedelta(seconds=Config.YFINANCE_CACHE_DURATION)
         self.allow_sample_data = getattr(Config, 'ALLOW_SAMPLE_DATA', True)
+        self.max_retries = max(1, int(getattr(Config, 'YFINANCE_MAX_RETRIES', 3)))
+        self.retry_backoff = max(1.0, float(getattr(Config, 'YFINANCE_RETRY_BACKOFF', 1.5)))
+        cooldown = int(getattr(Config, 'YFINANCE_RATE_LIMIT_COOLDOWN', 120))
+        self.rate_limit_state = RateLimitState(cooldown=cooldown)
         
         # Crear directorio de caché si no existe
         if not os.path.exists(self.cache_dir):
@@ -51,12 +57,13 @@ class DataManager:
         key_string = f"{ticker}_{period}_{interval}_v3"
         return hashlib.md5(key_string.encode()).hexdigest()
     
-    def _load_from_cache(self, cache_key: str) -> Optional[pd.DataFrame]:
+    def _load_from_cache(self, cache_key: str, allow_stale: bool = False) -> Optional[pd.DataFrame]:
         """
         Cargar datos desde caché (memoria y disco).
         
         Args:
             cache_key: Clave de caché
+            allow_stale: Ignorar expiración de caché cuando es True
             
         Returns:
             DataFrame con datos o None si no está en caché
@@ -64,14 +71,14 @@ class DataManager:
         # Verificar caché en memoria
         if cache_key in self.in_memory_cache:
             cached_time, data = self.in_memory_cache[cache_key]
-            if datetime.now() - cached_time < self.cache_duration:
+            if allow_stale or datetime.now() - cached_time < self.cache_duration:
                 return self._ensure_index_name(data.copy())
         
         # Verificar caché en disco
         cache_file = os.path.join(self.cache_dir, f"{cache_key}.pkl")
         if os.path.exists(cache_file):
             file_mtime = datetime.fromtimestamp(os.path.getmtime(cache_file))
-            if datetime.now() - file_mtime < self.cache_duration:
+            if allow_stale or datetime.now() - file_mtime < self.cache_duration:
                 try:
                     with open(cache_file, 'rb') as f:
                         data = pickle.load(f)
@@ -102,6 +109,33 @@ class DataManager:
                 pickle.dump(data, f)
         except (IOError, pickle.PickleError) as e:
             print(f"Warning: Could not save to disk cache: {e}")
+    
+    def _download_from_yfinance(self, ticker: str, period: str, interval: str) -> pd.DataFrame:
+        """
+        Descargar datos manejando reintentos ante rate limits.
+        """
+        stock = yf.Ticker(ticker)
+        wait_time = 1.0
+        last_exception: Optional[Exception] = None
+        attempts = max(1, self.max_retries)
+        
+        for attempt in range(attempts):
+            if self.rate_limit_state.is_active() and attempt > 0:
+                break
+            try:
+                return stock.history(period=period, interval=interval, raise_errors=True)
+            except Exception as exc:
+                last_exception = exc
+                if is_rate_limit_error(exc):
+                    self.rate_limit_state.mark(exc)
+                if attempt == attempts - 1:
+                    break
+                time.sleep(wait_time)
+                wait_time *= self.retry_backoff
+        
+        if last_exception:
+            raise last_exception
+        return pd.DataFrame()
     
     def validate_ticker(self, ticker: str) -> bool:
         """
@@ -154,16 +188,29 @@ class DataManager:
         ticker = ticker.upper()
         cache_key = self._get_cache_key(ticker, period, interval)
         
+        rate_limited = self.rate_limit_state.is_active()
+        stale_cache: Optional[pd.DataFrame] = None
+        
         # Verificar caché si no se fuerza refresh
         if not force_refresh:
             cached_data = self._load_from_cache(cache_key)
             if cached_data is not None:
                 return cached_data.copy()
         
+        # En caso de rate limit reciente, intentar usar caché obsoleto o muestras
+        if rate_limited and not force_refresh:
+            stale_cache = self._load_from_cache(cache_key, allow_stale=True)
+            if stale_cache is not None:
+                return stale_cache.copy()
+            if self.allow_sample_data:
+                sample_df = self._generate_sample_data(ticker, period, interval)
+                self._save_to_cache(cache_key, sample_df)
+                return sample_df.copy()
+            raise RuntimeError("Temporalmente limitado por Yahoo Finance. Intenta de nuevo más tarde.")
+        
         try:
-            # Descargar datos usando yfinance
-            stock = yf.Ticker(ticker)
-            df = stock.history(period=period, interval=interval)
+            # Descargar datos usando yfinance con reintentos
+            df = self._download_from_yfinance(ticker, period, interval)
             
             if df.empty:
                 raise ValueError(f"No se encontraron datos para {ticker}")
@@ -183,6 +230,11 @@ class DataManager:
         except Exception as e:
             error_msg = f"Error descargando datos para {ticker}: {str(e)}"
             print(error_msg)
+            
+            if is_rate_limit_error(e):
+                stale_cache = stale_cache or self._load_from_cache(cache_key, allow_stale=True)
+                if stale_cache is not None:
+                    return stale_cache.copy()
             
             if self.allow_sample_data:
                 sample_df = self._generate_sample_data(ticker, period, interval)
@@ -311,6 +363,13 @@ class DataManager:
             return relevant_info
             
         except Exception as e:
+            if is_rate_limit_error(e):
+                self.rate_limit_state.mark(e)
+                return {
+                    "error": "rate_limited",
+                    "message": "Temporalmente sin datos en vivo por límite de Yahoo Finance",
+                    "ticker": ticker
+                }
             return {"error": str(e), "ticker": ticker}
     
     def _period_to_days(self, period: str) -> int:

@@ -1,0 +1,847 @@
+{% extends "base.html" %}
+
+{% block title %}Unidad 5 - FOREX y Derivados{% endblock %}
+
+{% block extra_css %}
+<style>
+    .unit-badge {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+    .market-chart, .backtest-chart, .forecast-chart {
+        min-height: 320px;
+    }
+    .stat-card {
+        border-radius: 0.6rem;
+        padding: 1rem;
+        border: 1px solid #e5e7eb;
+        background: #fff;
+        height: 100%;
+    }
+    .stat-label {
+        font-size: 0.8rem;
+        letter-spacing: 0.05em;
+        color: #6c757d;
+        text-transform: uppercase;
+    }
+    .stat-value {
+        font-size: 1.8rem;
+        font-weight: 600;
+    }
+    .simulator-form input,
+    .simulator-form select,
+    .derivatives-form input {
+        border-radius: 0.5rem;
+    }
+    .result-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 1rem;
+    }
+    .result-card {
+        border-radius: 0.75rem;
+        padding: 1rem;
+        border: 1px solid #dde3ea;
+        background: #f8fafc;
+    }
+    .section-title {
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        font-size: 0.85rem;
+        color: #6c757d;
+    }
+    .badge-pill {
+        border-radius: 50rem;
+    }
+    .importance-bar {
+        height: 8px;
+        border-radius: 4px;
+        background: linear-gradient(90deg, #0d6efd, #45c4b0);
+    }
+    .json-helper {
+        font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+        font-size: 0.85rem;
+    }
+    .loading-text {
+        font-size: 0.9rem;
+        color: #6c757d;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Inicio</a></li>
+                <li class="breadcrumb-item active" aria-current="page">
+                    <i class="fas fa-coins me-1"></i> Unidad 5 · FOREX & Derivados
+                </li>
+            </ol>
+        </nav>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                <div>
+                    <h5 class="mb-0"><i class="fas fa-globe-americas me-2"></i>Mercado FOREX</h5>
+                    <small>Snapshots en tiempo real, volatilidad y niveles técnicos</small>
+                </div>
+                <span class="badge bg-info text-dark unit-badge">Unidad 5</span>
+            </div>
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label">Par (símbolo yfinance)</label>
+                        <input type="text" id="pairSelect" class="form-control" list="pairList" value="EURUSD=X">
+                        <datalist id="pairList">
+                            <option value="EURUSD=X">EUR/USD</option>
+                            <option value="GBPUSD=X">GBP/USD</option>
+                            <option value="USDJPY=X">USD/JPY</option>
+                            <option value="AUDUSD=X">AUD/USD</option>
+                            <option value="USDCAD=X">USD/CAD</option>
+                            <option value="USDCHF=X">USD/CHF</option>
+                            <option value="NZDUSD=X">NZD/USD</option>
+                            <option value="EURJPY=X">EUR/JPY</option>
+                            <option value="EURGBP=X">EUR/GBP</option>
+                            <option value="GBPJPY=X">GBP/JPY</option>
+                            <option value="USDMXN=X">USD/MXN</option>
+                            <option value="JPYMXN=X">JPY/MXN</option>
+                            <option value="EURMXN=X">EUR/MXN</option>
+                        </datalist>
+                        <small class="text-muted">Ejemplo: JPYMXN=X</small>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Período</label>
+                        <select id="periodSelect" class="form-select">
+                            <option value="1mo">1 Mes</option>
+                            <option value="3mo">3 Meses</option>
+                            <option value="6mo" selected>6 Meses</option>
+                            <option value="1y">1 Año</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Intervalo</label>
+                        <select id="intervalSelect" class="form-select">
+                            <option value="1m" selected>1 Min</option>
+                            <option value="5m">5 Min</option>
+                            <option value="15m">15 Min</option>
+                            <option value="1h">1 Hora</option>
+                            <option value="4h">4 Horas</option>
+                            <option value="1d">1 Día</option>
+                        </select>
+                        <small class="text-muted">Los intervalos intradía solo permiten periodos cortos.</small>
+                    </div>
+                    <div class="col-md-3 d-grid">
+                        <button class="btn btn-primary" onclick="loadMarketSnapshot()">
+                            <i class="fas fa-sync-alt me-1"></i> Actualizar
+                        </button>
+                    </div>
+                </div>
+
+                <div id="marketAlert" class="alert mt-3 d-none" role="alert"></div>
+
+                <div class="row row-cols-1 row-cols-md-4 g-3 mt-2 text-center">
+                    <div class="col">
+                        <div class="stat-card">
+                            <div class="stat-label">Precio Spot</div>
+                            <div class="stat-value text-primary" id="marketPrice">--</div>
+                            <small class="text-muted" id="marketSymbol"></small>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="stat-card">
+                            <div class="stat-label">Cambio %</div>
+                            <div class="stat-value" id="marketChange">--</div>
+                            <small class="text-muted">vs cierre previo</small>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="stat-card">
+                            <div class="stat-label">Volatilidad anual</div>
+                            <div class="stat-value" id="marketVolatility">--</div>
+                            <small class="text-muted">σ histórica</small>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="stat-card">
+                            <div class="stat-label">ATR (14)</div>
+                            <div class="stat-value" id="marketATR">--</div>
+                            <small class="text-muted">rango medio</small>
+                        </div>
+                    </div>
+                </div>
+                <p class="text-muted small mt-2 mb-0" id="marketMeta">Periodo usado: -- · Intervalo: --</p>
+
+                <div id="marketLoading" class="text-center loading-text d-none mt-3">
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <p class="mt-2 mb-0" id="marketLoadingText">Descargando cotizaciones...</p>
+                </div>
+
+                <div class="market-chart mt-3" id="marketChart"></div>
+
+                <div class="row g-3 mt-1">
+                    <div class="col-md-4">
+                        <div class="result-card h-100">
+                            <div class="section-title mb-1">Niveles Técnicos</div>
+                            <p class="mb-1">Soporte: <strong id="levelSupport">--</strong></p>
+                            <p class="mb-1">Resistencia: <strong id="levelResistance">--</strong></p>
+                            <p class="mb-0">Pivot: <strong id="levelPivot">--</strong></p>
+                        </div>
+                    </div>
+                    <div class="col-md-8">
+                        <div class="result-card h-100">
+                            <div class="section-title mb-2">Notas del Motor</div>
+                            <ul class="mb-0" id="marketNotes">
+                                <li class="text-muted">Sincroniza SL/TP con el ATR actual para evitar salidas tempranas.</li>
+                                <li class="text-muted">Utiliza spreads dinámicos para simulaciones realistas.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-light">
+                <h6 class="mb-0 text-uppercase text-muted">
+                    <i class="fas fa-traffic-light me-1 text-warning"></i> Risk Board
+                </h6>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">Checklist para operar:</p>
+                <ul class="list-group mb-3">
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        Spreads <span class="badge bg-primary badge-pill" id="riskSpread">1.0 pips</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        Stop Loss <span class="badge bg-danger badge-pill" id="riskSL">1.0%</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        Take Profit <span class="badge bg-success badge-pill" id="riskTP">2.0%</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        Leverage <span class="badge bg-secondary badge-pill" id="riskLev">10x</span>
+                    </li>
+                </ul>
+                <div class="alert alert-warning">
+                    <i class="fas fa-exclamation-triangle me-1"></i>
+                    Ajusta SL/TP por par: USDJPY y cruces con JPY requieren tamaños de pip distintos.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mt-1">
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-exchange-alt me-2"></i>Simulador Trading Long/Short</h5>
+            </div>
+            <div class="card-body">
+                <form id="tradeForm" class="simulator-form">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Dirección</label>
+                            <select id="tradeDirection" class="form-select">
+                                <option value="long" selected>Long</option>
+                                <option value="short">Short</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Capital (USD)</label>
+                            <input type="number" id="tradeCapital" class="form-control" value="10000" min="1000" step="500">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Apalancamiento</label>
+                            <input type="number" id="tradeLeverage" class="form-control" value="10" min="1" max="50" step="1">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Stop Loss (%)</label>
+                            <input type="number" id="tradeSL" class="form-control" value="1.0" step="0.1">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Take Profit (%)</label>
+                            <input type="number" id="tradeTP" class="form-control" value="2.0" step="0.1">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Spreads (pips)</label>
+                            <input type="number" id="tradeSpreads" class="form-control" value="1.0" step="0.1">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Fee por lote (USD)</label>
+                            <input type="number" id="tradeFee" class="form-control" value="5" step="1">
+                        </div>
+                        <div class="col-md-6 d-grid align-self-end">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-play me-1"></i>Simular Trade
+                            </button>
+                        </div>
+                    </div>
+                </form>
+                <div id="tradeAlert" class="alert mt-3 d-none"></div>
+                <div id="tradeResult" class="result-grid mt-3 d-none">
+                    <div class="result-card">
+                        <div class="section-title">Retorno</div>
+                        <h3 class="mb-1" id="tradeReturn">--</h3>
+                        <small id="tradeNetPnl">--</small>
+                    </div>
+                    <div class="result-card">
+                        <div class="section-title">Precio</div>
+                        <p class="mb-1">Entrada: <strong id="tradeEntry">--</strong></p>
+                        <p class="mb-0">Salida: <strong id="tradeExit">--</strong></p>
+                    </div>
+                    <div class="result-card">
+                        <div class="section-title">Stops</div>
+                        <p class="mb-1">SL activado: <strong id="tradeSLHit">--</strong></p>
+                        <p class="mb-0">TP activado: <strong id="tradeTPHit">--</strong></p>
+                    </div>
+                    <div class="result-card">
+                        <div class="section-title">Costos</div>
+                        <p class="mb-1">Spread: <strong id="tradeSpreadCost">--</strong></p>
+                        <p class="mb-0">Posición: <strong id="tradePositionSize">--</strong></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-secondary text-white">
+                <h5 class="mb-0"><i class="fas fa-history me-2"></i>Backtesting MA Crossover</h5>
+            </div>
+            <div class="card-body">
+                <form id="backtestForm">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Par (yfinance)</label>
+                            <input type="text" id="backtestPair" class="form-control" list="pairList" value="EURUSD=X">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Periodo</label>
+                            <select id="backtestPeriod" class="form-select">
+                                <option value="6mo">6 Meses</option>
+                                <option value="1y" selected>1 Año</option>
+                                <option value="2y">2 Años</option>
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">MA rápida</label>
+                            <input type="number" id="fastMA" class="form-control" value="20" min="5">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">MA lenta</label>
+                            <input type="number" id="slowMA" class="form-control" value="50" min="10">
+                        </div>
+                        <div class="col-12 d-grid">
+                            <button type="submit" class="btn btn-secondary">
+                                <i class="fas fa-flask me-1"></i> Ejecutar Backtest
+                            </button>
+                        </div>
+                    </div>
+                </form>
+                <div id="backtestAlert" class="alert mt-3 d-none"></div>
+                <div class="result-grid mt-3" id="backtestSummary">
+                    <div class="result-card">
+                        <div class="section-title">Trades</div>
+                        <h4 id="backtestTrades">--</h4>
+                        <small id="backtestWinRate">--</small>
+                    </div>
+                    <div class="result-card">
+                        <div class="section-title">Retorno Total</div>
+                        <h4 id="backtestReturn">--</h4>
+                        <small id="backtestSharpe">--</small>
+                    </div>
+                    <div class="result-card">
+                        <div class="section-title">Volatilidad</div>
+                        <p class="mb-1" id="backtestVolatility">--</p>
+                        <p class="mb-0" id="backtestDrawdown">--</p>
+                    </div>
+                </div>
+                <div class="backtest-chart mt-3" id="backtestChart"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mt-3">
+    <div class="card-header bg-dark text-white">
+        <div class="d-flex justify-content-between align-items-center">
+            <h5 class="mb-0"><i class="fas fa-atom me-2"></i>Laboratorio de Derivados</h5>
+            <span class="badge bg-warning text-dark">Pricing · Greeks · Hedging</span>
+        </div>
+    </div>
+    <div class="card-body">
+        <form id="derivativesForm" class="derivatives-form">
+            <div class="row g-3">
+                <div class="col-md-2">
+                    <label class="form-label">Spot</label>
+                    <input type="number" step="0.0001" class="form-control" id="spotInput" value="1.10">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Strike</label>
+                    <input type="number" step="0.0001" class="form-control" id="strikeInput" value="1.08">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Volatilidad (%)</label>
+                    <input type="number" step="0.1" class="form-control" id="volInput" value="15">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Rate Doméstico (%)</label>
+                    <input type="number" step="0.01" class="form-control" id="rateInput" value="2.00">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Rate Extranjero (%)</label>
+                    <input type="number" step="0.01" class="form-control" id="rateForeignInput" value="1.00">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Días a Vencimiento</label>
+                    <input type="number" class="form-control" id="maturityInput" value="90">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Costo Carry (%)</label>
+                    <input type="number" step="0.01" class="form-control" id="carryingInput" value="0.5">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Swap Notional</label>
+                    <input type="number" step="1000" class="form-control" id="swapNotional" value="100000">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Swap Fixed (%)</label>
+                    <input type="number" step="0.01" class="form-control" id="swapFixed" value="2.5">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Swap Float (%)</label>
+                    <input type="number" step="0.01" class="form-control" id="swapFloat" value="1.8">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Tenor (años)</label>
+                    <input type="number" step="0.25" class="form-control" id="swapTenor" value="1">
+                </div>
+                <div class="col-md-3 d-grid align-self-end">
+                    <button type="submit" class="btn btn-dark">
+                        <i class="fas fa-calculator me-1"></i> Calcular Pricing
+                    </button>
+                </div>
+            </div>
+        </form>
+        <div id="derivativesAlert" class="alert mt-3 d-none"></div>
+        <div class="row g-3 mt-2" id="derivativesResults">
+            <div class="col-lg-4">
+                <div class="result-card h-100">
+                    <div class="section-title">Opciones (Black-Scholes)</div>
+                    <p class="mb-1">Call: <strong id="callPrice">--</strong></p>
+                    <p class="mb-1">Put: <strong id="putPrice">--</strong></p>
+                    <p class="mb-0 text-muted">Greeks calculadas para delta hedging.</p>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="result-card h-100">
+                    <div class="section-title">Forwards & Futuros</div>
+                    <p class="mb-1">Forward: <strong id="forwardPrice">--</strong></p>
+                    <p class="mb-0">Future (carry): <strong id="futurePrice">--</strong></p>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="result-card h-100">
+                    <div class="section-title">Swap Divisas</div>
+                    <p class="mb-1">Notional: <strong id="swapNotionalResult">--</strong></p>
+                    <p class="mb-0">Valor Neto: <strong id="swapValue">--</strong></p>
+                </div>
+            </div>
+        </div>
+        <div class="table-responsive mt-3">
+            <table class="table table-striped table-sm mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Greek</th>
+                        <th>Valor</th>
+                    </tr>
+                </thead>
+                <tbody id="greeksTable">
+                    <tr>
+                        <td>Delta</td>
+                        <td>--</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow-sm mt-3">
+    <div class="card-header bg-primary text-white">
+        <h5 class="mb-0"><i class="fas fa-toolbox me-2"></i>Gestión de Portafolio de Derivados</h5>
+    </div>
+    <div class="card-body">
+        <div class="row g-3 mb-2">
+            <div class="col-lg-8">
+                <label class="form-label">Posiciones (JSON)</label>
+                <textarea class="form-control json-helper" id="portfolioInput" rows="6">[
+    {"type":"forward","notional":100000,"forward_rate":1.08,"mark_price":1.10,"direction":"long"},
+    {"type":"option","notional":50000,"spot":1.1,"strike":1.05,"rate":0.02,"vol":0.18,"time":0.5,"direction":"long"},
+    {"type":"swap","notional":75000,"net_value":1200,"direction":"short"}
+]</textarea>
+                <small class="text-muted">Admite spot, forward, option, future, swap. Define direction (long/short) y campos relevantes.</small>
+            </div>
+            <div class="col-lg-4 d-grid align-self-end">
+                <button class="btn btn-primary" onclick="analyzePortfolio()">
+                    <i class="fas fa-chart-network me-1"></i> Evaluar Riesgo
+                </button>
+                <div id="portfolioAlert" class="alert mt-3 d-none"></div>
+            </div>
+        </div>
+        <div class="row g-3 mt-2" id="portfolioResults">
+            <div class="col-md-3">
+                <div class="result-card">
+                    <div class="section-title">Notional Total</div>
+                    <h4 id="portfolioNotional">--</h4>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="result-card">
+                    <div class="section-title">Delta Eq.</div>
+                    <h4 id="portfolioDelta">--</h4>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="result-card">
+                    <div class="section-title">Stress 1%</div>
+                    <h4 id="portfolioStress1">--</h4>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="result-card">
+                    <div class="section-title">Stress 5%</div>
+                    <h4 id="portfolioStress5">--</h4>
+                </div>
+            </div>
+        </div>
+        <div class="table-responsive mt-3">
+            <table class="table table-sm table-striped mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Greek</th>
+                        <th>Valor</th>
+                    </tr>
+                </thead>
+                <tbody id="portfolioGreeks">
+                    <tr><td>Delta</td><td>--</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const state = {
+    pair: 'EURUSD=X',
+    period: '6mo',
+    interval: '1m'
+};
+
+function normalizePair(value) {
+    if (!value) return 'EURUSD=X';
+    let cleaned = value.toUpperCase().trim();
+    cleaned = cleaned.replace(/\s+/g, '');
+    cleaned = cleaned.replace(/\//g, '');
+    return cleaned || 'EURUSD=X';
+}
+
+function formatNumber(value, decimals = 2) {
+    if (value === null || value === undefined || isNaN(value)) {
+        return '--';
+    }
+    return Number(value).toLocaleString('en-US', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+    });
+}
+
+function setAlert(elementId, message, type = 'info') {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    if (!message) {
+        el.classList.add('d-none');
+        el.textContent = '';
+        return;
+    }
+    el.className = `alert alert-${type}`;
+    el.classList.remove('d-none');
+    el.textContent = message;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const pairInput = document.getElementById('pairSelect');
+    ['change', 'input'].forEach(evt => {
+        pairInput.addEventListener(evt, (e) => {
+            state.pair = normalizePair(e.target.value);
+            e.target.value = state.pair;
+        });
+    });
+    document.getElementById('periodSelect').addEventListener('change', (e) => state.period = e.target.value);
+    document.getElementById('intervalSelect').addEventListener('change', (e) => state.interval = e.target.value);
+    const backtestPairInput = document.getElementById('backtestPair');
+    backtestPairInput.value = state.pair;
+    ['change', 'input'].forEach(evt => {
+        backtestPairInput.addEventListener(evt, (e) => {
+            e.target.value = normalizePair(e.target.value);
+        });
+    });
+    document.getElementById('tradeForm').addEventListener('submit', simulateTrade);
+    document.getElementById('backtestForm').addEventListener('submit', runBacktest);
+    document.getElementById('derivativesForm').addEventListener('submit', priceDerivatives);
+    loadMarketSnapshot();
+});
+
+async function loadMarketSnapshot() {
+    try {
+        document.getElementById('marketLoadingText').textContent = 'Descargando cotizaciones...';
+        document.getElementById('marketLoading').classList.remove('d-none');
+        setAlert('marketAlert', null);
+        const params = new URLSearchParams({
+            pair: state.pair,
+            period: state.period,
+            interval: state.interval
+        });
+        const response = await fetch(`/api/forex/market?${params.toString()}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'No se pudo obtener el mercado');
+        renderMarket(data);
+    } catch (error) {
+        setAlert('marketAlert', error.message, 'danger');
+        document.getElementById('marketChart').innerHTML = '<div class="text-danger">Sin datos disponibles para este intervalo. Ajusta periodo/intervalo e intenta de nuevo.</div>';
+    } finally {
+        document.getElementById('marketLoading').classList.add('d-none');
+        document.getElementById('marketLoadingText').textContent = '';
+    }
+}
+
+function renderMarket(snapshot) {
+    document.getElementById('marketPrice').textContent = formatNumber(snapshot.last_price, 5);
+    document.getElementById('marketSymbol').textContent = snapshot.symbol || state.pair;
+    const changeEl = document.getElementById('marketChange');
+    changeEl.textContent = `${formatNumber(snapshot.change_pct, 2)}%`;
+    changeEl.classList.toggle('text-success', snapshot.change_pct >= 0);
+    changeEl.classList.toggle('text-danger', snapshot.change_pct < 0);
+    document.getElementById('marketVolatility').textContent = `${formatNumber(snapshot.volatility, 2)}%`;
+    document.getElementById('marketATR').textContent = formatNumber(snapshot.atr, 5);
+    document.getElementById('levelSupport').textContent = formatNumber(snapshot.technical_levels?.support, 5);
+    document.getElementById('levelResistance').textContent = formatNumber(snapshot.technical_levels?.resistance, 5);
+    document.getElementById('levelPivot').textContent = formatNumber(snapshot.technical_levels?.pivot, 5);
+    document.getElementById('backtestPair').value = snapshot.symbol || state.pair;
+    const history = snapshot.history || [];
+    if (!history.length) {
+        document.getElementById('marketChart').innerHTML = '<div class="text-warning">Sin historial disponible. Se generó serie sintética para métricas.</div>';
+        return;
+    }
+    const dates = history.map(item => item.Date);
+    const close = history.map(item => item.Close);
+    const high = history.map(item => item.High);
+    const low = history.map(item => item.Low);
+    const open = history.map(item => item.Open);
+    Plotly.newPlot('marketChart', [{
+        x: dates,
+        open,
+        high,
+        low,
+        close,
+        type: 'candlestick',
+        increasing: {line: {color: '#00c48c'}},
+        decreasing: {line: {color: '#f64f59'}},
+        name: snapshot.pair
+    }], {
+        margin: {t: 10, r: 10, l: 40, b: 40},
+        xaxis: {rangeslider: {visible: false}},
+        template: 'plotly_white'
+    }, {responsive: true});
+    const meta = `Periodo: ${snapshot.used_period || state.period} · Intervalo: ${snapshot.used_interval || state.interval}`;
+    document.getElementById('marketMeta').textContent = meta;
+}
+
+async function simulateTrade(event) {
+    event.preventDefault();
+    try {
+        setAlert('tradeAlert', null);
+        const payload = {
+            pair: state.pair,
+            direction: document.getElementById('tradeDirection').value,
+            capital: Number(document.getElementById('tradeCapital').value),
+            leverage: Number(document.getElementById('tradeLeverage').value),
+            stop_loss_pct: Number(document.getElementById('tradeSL').value),
+            take_profit_pct: Number(document.getElementById('tradeTP').value),
+            spread_pips: Number(document.getElementById('tradeSpreads').value),
+            fee_per_lot: Number(document.getElementById('tradeFee').value)
+        };
+        document.getElementById('riskSpread').textContent = `${payload.spread_pips.toFixed(1)} pips`;
+        document.getElementById('riskSL').textContent = `${payload.stop_loss_pct.toFixed(1)}%`;
+        document.getElementById('riskTP').textContent = `${payload.take_profit_pct.toFixed(1)}%`;
+        document.getElementById('riskLev').textContent = `${payload.leverage.toFixed(0)}x`;
+        const response = await fetch('/api/forex/trade', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'No se pudo simular');
+        renderTradeResult(data.result);
+    } catch (error) {
+        setAlert('tradeAlert', error.message, 'danger');
+        document.getElementById('tradeResult').classList.add('d-none');
+    }
+}
+
+function renderTradeResult(result) {
+    document.getElementById('tradeResult').classList.remove('d-none');
+    document.getElementById('tradeReturn').textContent = `${formatNumber(result.return_pct, 2)}%`;
+    document.getElementById('tradeNetPnl').textContent = `PNL neto: ${formatNumber(result.net_pnl, 2)} USD`;
+    document.getElementById('tradeEntry').textContent = formatNumber(result.entry_price, 5);
+    document.getElementById('tradeExit').textContent = formatNumber(result.exit_price, 5);
+    document.getElementById('tradeSLHit').textContent = result.hit_stop ? 'Sí' : 'No';
+    document.getElementById('tradeTPHit').textContent = result.hit_target ? 'Sí' : 'No';
+    document.getElementById('tradeSpreadCost').textContent = formatNumber(result.stats?.spread_cost, 4);
+    document.getElementById('tradePositionSize').textContent = formatNumber(result.stats?.position_size, 2);
+}
+
+async function runBacktest(event) {
+    event.preventDefault();
+    try {
+        setAlert('backtestAlert', null);
+        const payload = {
+            pair: document.getElementById('backtestPair').value,
+            period: document.getElementById('backtestPeriod').value,
+            fast_ma: Number(document.getElementById('fastMA').value),
+            slow_ma: Number(document.getElementById('slowMA').value)
+        };
+        const response = await fetch('/api/forex/backtest', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Backtest no disponible');
+        renderBacktest(data.result);
+    } catch (error) {
+        setAlert('backtestAlert', error.message, 'danger');
+    }
+}
+
+function renderBacktest(result) {
+    document.getElementById('backtestTrades').textContent = result.trades ?? '--';
+    document.getElementById('backtestWinRate').textContent = `Win rate: ${formatNumber(result.win_rate, 2)}%`;
+    document.getElementById('backtestReturn').textContent = `${formatNumber(result.total_return_pct, 2)}%`;
+    document.getElementById('backtestSharpe').textContent = `Sharpe: ${formatNumber(result.sharpe, 2)}`;
+    document.getElementById('backtestVolatility').textContent = `Vol: ${formatNumber(result.metrics?.volatility, 2)}%`;
+    document.getElementById('backtestDrawdown').textContent = `MDD: ${formatNumber(result.metrics?.max_drawdown * 100, 2)}%`;
+    const equityCurve = result.equity_curve || [];
+    Plotly.newPlot('backtestChart', [{
+        x: equityCurve.map((_, idx) => idx),
+        y: equityCurve,
+        type: 'scatter',
+        mode: 'lines',
+        line: {color: '#0d6efd', width: 3},
+        name: 'Equity'
+    }], {
+        margin: {t: 10, r: 10, l: 40, b: 40},
+        template: 'plotly_white',
+        yaxis: {title: 'Equity (base 1.0)'}
+    }, {responsive: true});
+}
+
+async function priceDerivatives(event) {
+    event.preventDefault();
+    try {
+        setAlert('derivativesAlert', null);
+        const payload = {
+            spot: Number(document.getElementById('spotInput').value),
+            strike: Number(document.getElementById('strikeInput').value),
+            volatility: Number(document.getElementById('volInput').value) / 100,
+            rate: Number(document.getElementById('rateInput').value) / 100,
+            rate_foreign: Number(document.getElementById('rateForeignInput').value) / 100,
+            maturity_days: Number(document.getElementById('maturityInput').value),
+            carrying_cost: Number(document.getElementById('carryingInput').value) / 100,
+            swap: {
+                notional: Number(document.getElementById('swapNotional').value),
+                fixed_rate: Number(document.getElementById('swapFixed').value) / 100,
+                float_rate: Number(document.getElementById('swapFloat').value) / 100,
+                tenor_years: Number(document.getElementById('swapTenor').value)
+            }
+        };
+        const response = await fetch('/api/derivatives/options', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Error calculando pricing');
+        renderDerivatives(data);
+    } catch (error) {
+        setAlert('derivativesAlert', error.message, 'danger');
+    }
+}
+
+function renderDerivatives(data) {
+    const options = data.options || {};
+    document.getElementById('callPrice').textContent = formatNumber(options.call_price, 4);
+    document.getElementById('putPrice').textContent = formatNumber(options.put_price, 4);
+    document.getElementById('forwardPrice').textContent = formatNumber(data.forward_price, 4);
+    document.getElementById('futurePrice').textContent = formatNumber(data.future_price, 4);
+    if (data.swap) {
+        document.getElementById('swapNotionalResult').textContent = formatNumber(data.swap.notional, 0);
+        document.getElementById('swapValue').textContent = formatNumber(data.swap.net_value, 2);
+    }
+    const greeks = options.greeks || {};
+    const tbody = document.getElementById('greeksTable');
+    tbody.innerHTML = '';
+    Object.entries(greeks).forEach(([key, value]) => {
+        const row = document.createElement('tr');
+        row.innerHTML = `<td>${key}</td><td>${formatNumber(value, 4)}</td>`;
+        tbody.appendChild(row);
+    });
+}
+
+async function analyzePortfolio() {
+    try {
+        setAlert('portfolioAlert', null);
+        const raw = document.getElementById('portfolioInput').value;
+        const positions = JSON.parse(raw);
+        const response = await fetch('/api/derivatives/portfolio', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({positions})
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'No se pudo analizar el portafolio');
+        renderPortfolio(data.analysis);
+    } catch (error) {
+        setAlert('portfolioAlert', error.message, 'danger');
+    }
+}
+
+function renderPortfolio(analysis) {
+    if (!analysis) return;
+    document.getElementById('portfolioNotional').textContent = formatNumber(analysis.total_notional, 0);
+    document.getElementById('portfolioDelta').textContent = formatNumber(analysis.delta_equivalent, 0);
+    document.getElementById('portfolioStress1').textContent = formatNumber(analysis.stress_tests?.move_1pct, 2);
+    document.getElementById('portfolioStress5').textContent = formatNumber(analysis.stress_tests?.move_5pct, 2);
+    const tbody = document.getElementById('portfolioGreeks');
+    tbody.innerHTML = '';
+    Object.entries(analysis.greeks || {}).forEach(([key, value]) => {
+        const row = document.createElement('tr');
+        row.innerHTML = `<td>${key}</td><td>${formatNumber(value, 4)}</td>`;
+        tbody.appendChild(row);
+    });
+    setAlert('portfolioAlert', 'Análisis completado ✅', 'success');
+}
+</script>
+{% endblock %}

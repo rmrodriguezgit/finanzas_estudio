@@ -76,9 +76,9 @@ def register_routes(app):
             {"id": 4, "name": "Análisis Técnico", "status": "coming",
              "status_color": "secondary", "status_text": "Próximo",
              "progress": 10, "description": "En desarrollo"},
-            {"id": 5, "name": "FOREX", "status": "coming",
-             "status_color": "secondary", "status_text": "Próximo",
-             "progress": 0, "description": "Planificado"},
+            {"id": 5, "name": "FOREX y Derivados", "status": "active",
+             "status_color": "info", "status_text": "Nuevo",
+             "progress": 60, "description": "Mercado FX y pricing derivados"},
             {"id": 6, "name": "Series Temporales", "status": "coming",
              "status_color": "secondary", "status_text": "Próximo",
              "progress": 0, "description": "Planificado"}
@@ -154,6 +154,11 @@ def register_routes(app):
     def arima_analysis_page():
         """Página de análisis ARIMA detallado."""
         return render_template('arima_details.html')
+
+    @app.route('/forex')
+    def forex_derivatives_page():
+        """Página Unidad 5: FOREX y Derivados."""
+        return render_template('forex_derivatives.html')
 
 def register_error_handlers(app):
     """

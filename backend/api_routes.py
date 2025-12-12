@@ -6,6 +6,7 @@ from flask import request, jsonify, current_app
 from backend import api_blueprint
 from backend.data_manager import DataManager
 from backend.strategy_simulator import StrategySimulator
+from backend.forex_derivatives import ForexDerivativesEngine
 import json
 from datetime import datetime
 from dataclasses import asdict, is_dataclass
@@ -18,6 +19,7 @@ import pandas as pd
 # Inicializar gestores
 data_manager = DataManager()
 strategy_simulator = StrategySimulator()
+forex_engine = ForexDerivativesEngine()
 
 
 def sanitize_for_json(value):
@@ -676,7 +678,210 @@ def analyze_candlestick_patterns():
             'ticker': data.get('ticker', 'UNKNOWN'),
             'analysis_date': datetime.now().isoformat()
         }))
-        
+    
     except Exception as e:
         current_app.logger.error(f"Error en análisis de velas: {str(e)}")
         return jsonify({'error': str(e)}), 500
+
+
+@api_blueprint.route('/forex/market', methods=['GET'])
+def forex_market_snapshot():
+    """
+    Obtener snapshot del mercado FOREX.
+    
+    GET /api/forex/market?pair=EURUSD&period=6mo&interval=1h
+    """
+    try:
+        pair = request.args.get('pair', 'EURUSD')
+        period = request.args.get('period')
+        interval = request.args.get('interval')
+        snapshot = forex_engine.fetch_market_snapshot(pair, period, interval)
+        return jsonify(sanitize_for_json(snapshot))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        current_app.logger.error(f"Error en forex_market_snapshot: {str(e)}")
+        return jsonify({'error': 'Error interno del servidor'}), 500
+
+
+@api_blueprint.route('/forex/trade', methods=['POST'])
+def forex_trade_simulation():
+    """
+    Simular operación FOREX con fees, spreads, SL/TP.
+    """
+    try:
+        data = request.get_json() or {}
+        pair = data.get('pair', 'EURUSD')
+        direction = data.get('direction', 'long').lower()
+        if direction not in {'long', 'short'}:
+            return jsonify({'error': 'La dirección debe ser long o short'}), 400
+        capital = float(data.get('capital', 10000))
+        leverage = float(data.get('leverage', 10))
+        stop_loss_pct = float(data.get('stop_loss_pct', 0.01))
+        take_profit_pct = float(data.get('take_profit_pct', 0.02))
+        spread_pips = float(data.get('spread_pips', 1.0))
+        fee_per_lot = float(data.get('fee_per_lot', 5.0))
+        if stop_loss_pct > 1:
+            stop_loss_pct /= 100
+        if take_profit_pct > 1:
+            take_profit_pct /= 100
+        result = forex_engine.simulate_trade(
+            pair=pair,
+            direction=direction,
+            capital=capital,
+            leverage=leverage,
+            stop_loss_pct=stop_loss_pct,
+            take_profit_pct=take_profit_pct,
+            spread_pips=spread_pips,
+            fee_per_lot=fee_per_lot
+        )
+        response = {
+            'inputs': {
+                'pair': pair,
+                'direction': direction,
+                'capital': capital,
+                'leverage': leverage,
+                'stop_loss_pct': stop_loss_pct * 100,
+                'take_profit_pct': take_profit_pct * 100,
+                'spread_pips': spread_pips,
+                'fee_per_lot': fee_per_lot
+            },
+            'result': result
+        }
+        return jsonify(sanitize_for_json(response))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        current_app.logger.error(f"Error en forex_trade_simulation: {str(e)}")
+        return jsonify({'error': 'Error interno del servidor'}), 500
+
+
+@api_blueprint.route('/forex/backtest', methods=['POST'])
+def forex_backtest():
+    """
+    Ejecutar backtest sencillo (MA crossover) para pares FOREX.
+    """
+    try:
+        data = request.get_json() or {}
+        pair = data.get('pair', 'EURUSD')
+        period = data.get('period', '1y')
+        fast_ma = int(data.get('fast_ma', 20))
+        slow_ma = int(data.get('slow_ma', 50))
+        if fast_ma >= slow_ma:
+            return jsonify({'error': 'La media rápida debe ser menor que la lenta'}), 400
+        result = forex_engine.backtest_strategy(pair, period, fast_ma, slow_ma)
+        response = {
+            'inputs': {
+                'pair': pair,
+                'period': period,
+                'fast_ma': fast_ma,
+                'slow_ma': slow_ma
+            },
+            'result': result
+        }
+        return jsonify(sanitize_for_json(response))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        current_app.logger.error(f"Error en forex_backtest: {str(e)}")
+        return jsonify({'error': 'Error interno del servidor'}), 500
+
+
+@api_blueprint.route('/derivatives/options', methods=['POST'])
+def derivatives_pricing():
+    """
+    Calcular precios de opciones, forwards/futuros y griegas.
+    """
+    try:
+        data = request.get_json() or {}
+        spot = float(data.get('spot', 1.1))
+        strike = float(data.get('strike', spot))
+        rate = float(data.get('rate', 0.02))
+        volatility = float(data.get('volatility', 0.15))
+        maturity_years = data.get('maturity_years')
+        maturity_days = data.get('maturity_days')
+        if maturity_years is not None:
+            maturity = float(maturity_years)
+        elif maturity_days is not None:
+            maturity = float(maturity_days) / 365
+        else:
+            maturity = 0.5
+        if maturity <= 0:
+            return jsonify({'error': 'La madurez debe ser mayor a 0'}), 400
+        option_result = forex_engine.price_option(
+            spot=spot,
+            strike=strike,
+            rate=rate,
+            time_to_maturity=maturity,
+            volatility=volatility
+        )
+        forward_price = None
+        rate_foreign = data.get('rate_foreign')
+        if rate_foreign is not None:
+            forward_price = forex_engine.price_forward(
+                spot=spot,
+                rate_domestic=rate,
+                rate_foreign=float(rate_foreign),
+                time_to_maturity=maturity
+            )
+        future_price = None
+        carrying_cost = data.get('carrying_cost')
+        if carrying_cost is not None:
+            future_price = forex_engine.price_future(
+                spot=spot,
+                carrying_cost=float(carrying_cost),
+                time_to_maturity=maturity
+            )
+        swap_data = None
+        swap_params = data.get('swap')
+        if isinstance(swap_params, dict):
+            swap_data = forex_engine.price_swap(
+                notional=float(swap_params.get('notional', 0)),
+                fixed_rate=float(swap_params.get('fixed_rate', 0)),
+                float_rate=float(swap_params.get('float_rate', 0)),
+                tenor_years=float(swap_params.get('tenor_years', 1))
+            )
+        response = {
+            'inputs': {
+                'spot': spot,
+                'strike': strike,
+                'rate': rate,
+                'volatility': volatility,
+                'maturity_years': maturity,
+                'rate_foreign': float(rate_foreign) if rate_foreign is not None else None,
+                'carrying_cost': float(carrying_cost) if carrying_cost is not None else None
+            },
+            'options': option_result,
+            'forward_price': forward_price,
+            'future_price': future_price,
+            'swap': swap_data
+        }
+        return jsonify(sanitize_for_json(response))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        current_app.logger.error(f"Error en derivatives_pricing: {str(e)}")
+        return jsonify({'error': 'Error interno del servidor'}), 500
+
+
+@api_blueprint.route('/derivatives/portfolio', methods=['POST'])
+def derivatives_portfolio():
+    """
+    Analizar portafolio de derivados / forex.
+    """
+    try:
+        data = request.get_json() or {}
+        positions = data.get('positions')
+        if not positions or not isinstance(positions, list):
+            return jsonify({'error': 'Debe proporcionar una lista de posiciones'}), 400
+        result = forex_engine.analyze_portfolio(positions)
+        response = {
+            'inputs': positions,
+            'analysis': result
+        }
+        return jsonify(sanitize_for_json(response))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        current_app.logger.error(f"Error en derivatives_portfolio: {str(e)}")
+        return jsonify({'error': 'Error interno del servidor'}), 500
