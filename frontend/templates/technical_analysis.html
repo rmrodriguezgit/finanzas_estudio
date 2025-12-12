@@ -502,7 +502,7 @@
                                             </h6>
                                         </div>
                                         <div class="card-body">
-                                            <div id="fibonacciChart" class="technical-chart" style="height: 400px;"></div>
+                                            <div id="fibonacciChart" style="width: 100%; min-height: 400px;"></div>
                                         </div>
                                     </div>
                                     
@@ -580,6 +580,15 @@ document.addEventListener('DOMContentLoaded', function() {
     if (ticker) {
         document.getElementById('tickerInput').value = ticker.toUpperCase();
         setTimeout(() => loadTechnicalAnalysis(), 500);
+    }
+    
+    const chartTab = document.querySelector('#chart-tab');
+    if (chartTab) {
+        chartTab.addEventListener('shown.bs.tab', function() {
+            if (currentAnalysis) {
+                updateChart(currentAnalysis);
+            }
+        });
     }
 });
 
@@ -1567,7 +1576,7 @@ function updateFibonacci(analysis) {
             hovermode: 'x unified'
         };
         
-        Plotly.newPlot('fibonacciChart', traces, layout);
+        Plotly.newPlot('fibonacciChart', traces, layout, {responsive: true});
     }
     
     // Niveles de Fibonacci
@@ -1594,7 +1603,7 @@ function updateFibonacci(analysis) {
         
         levelsHtml += `
             <tr class="${rowClass}">
-                <td><strong>${parseFloat(level) * 100}%</strong></td>
+                <td><strong>${(parseFloat(level) * 100).toFixed(2)}%</strong></td>
                 <td>$${price.toFixed(2)}</td>
                 <td class="${parseFloat(distance) > 0 ? 'text-success' : 'text-danger'}">
                     ${distance}%
@@ -1619,11 +1628,11 @@ function updateFibonacci(analysis) {
             <div class="alert alert-info">
                 <h6>Niveles Cercanos</h6>
                 ${closestLevels.support ? `
-                    <p>Soporte más cercano: <strong>${closestLevels.support.level} ($${closestLevels.support.price.toFixed(2)})</strong><br>
+                    <p>Soporte más cercano: <strong>${(parseFloat(closestLevels.support.level) * 100).toFixed(2)}% ($${closestLevels.support.price.toFixed(2)})</strong><br>
                     Distancia: ${closestLevels.support.distance_pct?.toFixed(1)}%</p>
                 ` : ''}
                 ${closestLevels.resistance ? `
-                    <p>Resistencia más cercana: <strong>${closestLevels.resistance.level} ($${closestLevels.resistance.price.toFixed(2)})</strong><br>
+                    <p>Resistencia más cercana: <strong>${(parseFloat(closestLevels.resistance.level) * 100).toFixed(2)}% ($${closestLevels.resistance.price.toFixed(2)})</strong><br>
                     Distancia: ${closestLevels.resistance.distance_pct?.toFixed(1)}%</p>
                 ` : ''}
             </div>
