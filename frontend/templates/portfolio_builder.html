@@ -282,6 +282,20 @@
 let portfolio = [];
 let analysisResults = null;
 
+function formatCurrency(value) {
+    if (value === null || value === undefined) return 'N/A';
+    return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        maximumFractionDigits: 2
+    }).format(value);
+}
+
+function formatPercent(value, decimals = 2) {
+    if (value === null || value === undefined || isNaN(value)) return 'N/A';
+    return `${value.toFixed(decimals)}%`;
+}
+
 // Sample portfolio for demo
 const samplePortfolio = [
     {ticker: 'AAPL', weight: 40, name: 'Apple Inc.'},
@@ -502,7 +516,8 @@ function analyzePortfolio() {
             weight: item.weight / 100  // Convert to decimal
         })),
         period: document.getElementById('analysisPeriod').value,
-        initial_investment: parseFloat(document.getElementById('totalInvestment').value)
+        initial_investment: parseFloat(document.getElementById('totalInvestment').value),
+        risk_free_rate: parseFloat(document.getElementById('riskFreeRate').value) / 100
     };
     
     // Call API
@@ -542,64 +557,81 @@ function displayAnalysisResults(data) {
     updateRiskMetrics(data);
     updateCorrelationMatrix(data);
     updateOptimizationSuggestions(data);
-    
-    // For now, show a placeholder chart
-    createPlaceholderChart();
+    renderPerformanceChart(data);
 }
 
 function updateKeyMetrics(data) {
     const totalInvestment = parseFloat(document.getElementById('totalInvestment').value);
+    const metrics = data.metrics || {};
+    const benchmark = data.benchmark;
     
-    // Placeholder metrics - in real implementation, these would come from API
-    const metrics = {
-        portfolioValue: (totalInvestment * 1.15).toFixed(2),
-        totalReturn: '15.0%',
-        annualizedReturn: '12.5%',
-        numberOfAssets: portfolio.length,
-        diversificationScore: '8.5/10'
-    };
+    const portfolioValue = metrics.final_value ?? totalInvestment;
+    const totalReturn = metrics.total_return_pct ?? 0;
+    const annualReturn = metrics.annual_return_pct ?? 0;
+    const diversification = metrics.diversification_score ?? (10 - portfolio.length);
     
     let html = `
         <div class="mb-2">
             <small class="text-muted">Valor del Portafolio</small><br>
-            <h4>$${metrics.portfolioValue}</h4>
+            <h4>${formatCurrency(portfolioValue)}</h4>
         </div>
         <div class="row">
             <div class="col-6">
                 <small class="text-muted">Retorno Total</small><br>
-                <strong class="text-success">${metrics.totalReturn}</strong>
+                <strong class="${totalReturn >= 0 ? 'text-success' : 'text-danger'}">
+                    ${formatPercent(totalReturn)}
+                </strong>
             </div>
             <div class="col-6">
                 <small class="text-muted">Retorno Anualizado</small><br>
-                <strong>${metrics.annualizedReturn}</strong>
+                <strong>${formatPercent(annualReturn)}</strong>
             </div>
         </div>
         <hr>
         <div class="row">
             <div class="col-6">
                 <small class="text-muted">Número de Activos</small><br>
-                <strong>${metrics.numberOfAssets}</strong>
+                <strong>${portfolio.length}</strong>
             </div>
             <div class="col-6">
                 <small class="text-muted">Diversificación</small><br>
-                <strong>${metrics.diversificationScore}</strong>
+                <strong>${diversification ? `${diversification.toFixed(1)}/10` : 'N/A'}</strong>
             </div>
         </div>
     `;
+    
+    if (benchmark) {
+        html += `
+        <hr>
+        <div>
+            <small class="text-muted">Benchmark (${benchmark.ticker || 'SPY'})</small><br>
+            <div class="d-flex justify-content-between">
+                <div>
+                    <strong>${formatCurrency(benchmark.final_value)}</strong><br>
+                    <small class="text-muted">Valor final</small>
+                </div>
+                <div class="${benchmark.total_return_pct >= 0 ? 'text-success' : 'text-danger'}">
+                    ${formatPercent(benchmark.total_return_pct)}
+                    <small class="text-muted d-block">Retorno total</small>
+                </div>
+            </div>
+        </div>
+        `;
+    }
     
     document.getElementById('keyMetrics').innerHTML = html;
 }
 
 function updateRiskMetrics(data) {
-    // Placeholder risk metrics
-    const riskMetrics = [
-        {name: 'Volatilidad Anual', value: '18.2%', level: 'warning', icon: 'wave-square'},
-        {name: 'Ratio de Sharpe', value: '1.25', level: 'success', icon: 'chart-line'},
-        {name: 'Drawdown Máximo', value: '-12.5%', level: 'warning', icon: 'arrow-down'},
-        {name: 'Value at Risk (95%)', value: '-8.3%', level: 'info', icon: 'exclamation-triangle'},
-        {name: 'Beta vs S&P 500', value: '1.05', level: 'info', icon: 'balance-scale'},
-        {name: 'Correlación Promedio', value: '0.65', level: 'warning', icon: 'link'}
+    const backendMetrics = data.risk_metrics || [];
+    const fallback = [
+        {name: 'Volatilidad Anual', value: 'N/A', level: 'warning', icon: 'wave-square'},
+        {name: 'Ratio de Sharpe', value: 'N/A', level: 'success', icon: 'chart-line'},
+        {name: 'Drawdown Máximo', value: 'N/A', level: 'danger', icon: 'arrow-down'},
+        {name: 'VaR 95%', value: 'N/A', level: 'info', icon: 'shield-alt'}
     ];
+    
+    const riskMetrics = backendMetrics.length ? backendMetrics : fallback;
     
     let html = '';
     
@@ -637,47 +669,37 @@ function updateCorrelationMatrix(data) {
         return;
     }
     
+    const matrix = data.correlation_matrix || {};
+    const tickers = Object.keys(matrix);
+    
+    if (!tickers.length) {
+        document.getElementById('correlationSection').classList.add('d-none');
+        return;
+    }
+    
     document.getElementById('correlationSection').classList.remove('d-none');
     
-    // Generate sample correlation matrix
-    const tickers = portfolio.map(item => item.ticker);
-    const matrix = [];
-    
-    // Create header
     let html = '<thead><tr><th></th>';
     tickers.forEach(ticker => {
         html += `<th class="text-center">${ticker}</th>`;
     });
     html += '</tr></thead><tbody>';
     
-    // Create rows with sample correlations
-    tickers.forEach((ticker1, i) => {
-        html += `<tr><th>${ticker1}</th>`;
-        
-        tickers.forEach((ticker2, j) => {
-            let correlation = 0;
-            
-            if (i === j) {
-                correlation = 1.00;
-            } else {
-                // Sample correlations (would come from API in real implementation)
-                correlation = 0.3 + Math.random() * 0.5;
-                if (Math.random() > 0.7) correlation *= -1;
-                correlation = Math.round(correlation * 100) / 100;
-            }
-            
+    tickers.forEach(rowTicker => {
+        html += `<tr><th>${rowTicker}</th>`;
+        tickers.forEach(colTicker => {
+            const value = matrix[rowTicker]?.[colTicker];
+            const correlation = typeof value === 'number' ? value : (rowTicker === colTicker ? 1 : 0);
             const cellClass = correlation > 0 ? 'positive-correlation' : 
-                            correlation < 0 ? 'negative-correlation' : '';
+                              correlation < 0 ? 'negative-correlation' : '';
             const textClass = correlation > 0.7 ? 'text-success' : 
-                            correlation < -0.7 ? 'text-danger' : '';
-            
+                              correlation < -0.7 ? 'text-danger' : '';
             html += `
-            <td class="correlation-cell ${cellClass} ${textClass}">
-                ${correlation.toFixed(2)}
-            </td>
+                <td class="correlation-cell ${cellClass} ${textClass}">
+                    ${correlation.toFixed(2)}
+                </td>
             `;
         });
-        
         html += '</tr>';
     });
     
@@ -688,100 +710,70 @@ function updateCorrelationMatrix(data) {
 function updateOptimizationSuggestions(data) {
     let html = '<ul class="list-group list-group-flush">';
     
-    // Generate suggestions based on portfolio composition
-    if (portfolio.length < 3) {
+    const recs = data.recommendations && data.recommendations.length ? 
+        data.recommendations : [
+            'Considera agregar más activos para mejorar la diversificación.',
+            'Evalúa incluir renta fija para estabilizar el portafolio.',
+            'Programa rebalanceos periódicos para mantener tus objetivos.'
+        ];
+    
+    recs.forEach((recommendation, index) => {
         html += `
         <li class="list-group-item">
-            <i class="fas fa-exclamation-triangle text-warning"></i>
-            <strong>Considera agregar más activos</strong> para mejorar la diversificación.
+            <i class="fas fa-lightbulb text-warning"></i>
+            ${recommendation}
         </li>
         `;
-    }
-    
-    // Check for concentration risk
-    const maxWeight = Math.max(...portfolio.map(item => item.weight));
-    if (maxWeight > 40) {
-        const maxTicker = portfolio.find(item => item.weight === maxWeight).ticker;
-        html += `
-        <li class="list-group-item">
-            <i class="fas fa-balance-scale text-info"></i>
-            <strong>${maxTicker} representa el ${maxWeight}%</strong> del portafolio.
-            Considera reducir la concentración.
-        </li>
-        `;
-    }
-    
-    // General suggestions
-    html += `
-    <li class="list-group-item">
-        <i class="fas fa-check-circle text-success"></i>
-        El portafolio muestra <strong>buena diversificación sectorial</strong>.
-    </li>
-    <li class="list-group-item">
-        <i class="fas fa-chart-line text-primary"></i>
-        Considera agregar <strong>bonos o activos defensivos</strong> para reducir volatilidad.
-    </li>
-    <li class="list-group-item">
-        <i class="fas fa-sync-alt text-secondary"></i>
-        Programa <strong>rebalanceos trimestrales</strong> para mantener los pesos objetivo.
-    </li>
-    <li class="list-group-item">
-        <i class="fas fa-graduation-cap text-dark"></i>
-        <em>Nota educativa:</em> Esta herramienta es para propósitos educativos.
-        Consulta con un asesor financiero para decisiones de inversión reales.
-    </li>
-    `;
+    });
     
     html += '</ul>';
     document.getElementById('optimizationSuggestions').innerHTML = html;
 }
 
-function createPlaceholderChart() {
-    // Sample data for portfolio performance chart
-    const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-    const portfolioValues = [10000];
+function renderPerformanceChart(data) {
+    const performance = data.performance;
     
-    // Generate sample portfolio growth
-    for (let i = 1; i < 12; i++) {
-        const monthlyReturn = (Math.random() * 0.1) - 0.02; // -2% to +8%
-        portfolioValues.push(portfolioValues[i-1] * (1 + monthlyReturn));
+    if (!performance || !performance.dates || !performance.values) {
+        document.getElementById('portfolioChart').innerHTML = `
+            <div class="alert alert-warning mb-0">
+                <i class="fas fa-info-circle"></i>
+                No hay datos suficientes para mostrar el gráfico de desempeño.
+            </div>
+        `;
+        return;
     }
     
-    const trace = {
-        x: months,
-        y: portfolioValues,
-        type: 'scatter',
-        mode: 'lines+markers',
-        name: 'Portafolio',
-        line: {color: '#ffc107', width: 3},
-        marker: {size: 8}
-    };
+    const traces = [];
     
-    // S&P 500 comparison
-    const spyValues = [10000];
-    for (let i = 1; i < 12; i++) {
-        const monthlyReturn = (Math.random() * 0.08) - 0.01; // -1% to +7%
-        spyValues.push(spyValues[i-1] * (1 + monthlyReturn));
-    }
-    
-    const traceSPY = {
-        x: months,
-        y: spyValues,
+    traces.push({
+        x: performance.dates,
+        y: performance.values,
         type: 'scatter',
         mode: 'lines',
-        name: 'S&P 500',
-        line: {color: '#6c757d', width: 2, dash: 'dash'}
-    };
+        name: 'Portafolio',
+        line: {color: '#ffc107', width: 3}
+    });
+    
+    if (data.benchmark && data.benchmark.dates && data.benchmark.values) {
+        traces.push({
+            x: data.benchmark.dates,
+            y: data.benchmark.values,
+            type: 'scatter',
+            mode: 'lines',
+            name: `Benchmark (${data.benchmark.ticker || 'S&P 500'})`,
+            line: {color: '#6c757d', width: 2, dash: 'dash'}
+        });
+    }
     
     const layout = {
-        title: 'Desempeño del Portafolio (último año)',
-        xaxis: {title: 'Mes'},
+        title: 'Evolución del Portafolio',
+        xaxis: {title: 'Fecha'},
         yaxis: {title: 'Valor ($)', tickprefix: '$'},
         legend: {x: 0, y: 1.1, orientation: 'h'},
         hovermode: 'x unified'
     };
     
-    Plotly.newPlot('portfolioChart', [trace, traceSPY], layout);
+    Plotly.newPlot('portfolioChart', traces, layout);
 }
 </script>
 {% endblock %}

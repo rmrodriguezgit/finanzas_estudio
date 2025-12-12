@@ -48,7 +48,7 @@ class DataManager:
         Returns:
             Clave hash para caché
         """
-        key_string = f"{ticker}_{period}_{interval}"
+        key_string = f"{ticker}_{period}_{interval}_v3"
         return hashlib.md5(key_string.encode()).hexdigest()
     
     def _load_from_cache(self, cache_key: str) -> Optional[pd.DataFrame]:
@@ -338,7 +338,8 @@ class DataManager:
         Generar un DataFrame sintético para modo offline/demo.
         """
         days = self._period_to_days(period)
-        periods = max(60, min(500, days))
+        max_points = 1825  # ~5 años de datos diarios
+        periods = max(60, min(max_points, days))
         dates = pd.date_range(end=datetime.now(), periods=periods, freq='D')
         
         seed = int(hashlib.sha256(ticker.encode()).hexdigest(), 16) % (2**32)

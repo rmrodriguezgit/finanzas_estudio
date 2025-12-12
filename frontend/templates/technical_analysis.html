@@ -1,0 +1,1688 @@
+{% extends "base.html" %}
+
+{% block title %}Análisis Técnico - Unidad 4{% endblock %}
+
+{% block extra_css %}
+<style>
+    .technical-chart {
+        height: 600px;
+        margin-bottom: 20px;
+    }
+    .indicator-card {
+        transition: all 0.3s ease;
+        border-left: 4px solid #0d6efd;
+    }
+    .indicator-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    .signal-buy {
+        background-color: rgba(25, 135, 84, 0.1);
+        border-left-color: #198754 !important;
+    }
+    .signal-sell {
+        background-color: rgba(220, 53, 69, 0.1);
+        border-left-color: #dc3545 !important;
+    }
+    .signal-neutral {
+        background-color: rgba(108, 117, 125, 0.1);
+        border-left-color: #6c757d !important;
+    }
+    .fibonacci-level {
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 0.85em;
+        margin: 1px;
+    }
+    .pattern-badge {
+        font-size: 0.75em;
+        margin-right: 5px;
+    }
+    .candle-pattern {
+        border-radius: 8px;
+        margin-bottom: 10px;
+        padding: 10px;
+    }
+    .candle-bullish {
+        background-color: rgba(25, 135, 84, 0.1);
+        border-left: 4px solid #198754;
+    }
+    .candle-bearish {
+        background-color: rgba(220, 53, 69, 0.1);
+        border-left: 4px solid #dc3545;
+    }
+    .tab-content {
+        padding: 20px 0;
+    }
+    .nav-tabs .nav-link {
+        font-weight: 500;
+    }
+    .chart-controls {
+        background: #f8f9fa;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 20px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Inicio</a></li>
+                <li class="breadcrumb-item active" aria-current="page">
+                    <i class="fas fa-chart-candle"></i> Unidad 4: Análisis Técnico
+                </li>
+            </ol>
+        </nav>
+        
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-chart-line"></i> Análisis Técnico Avanzado
+                    </h5>
+                    <div>
+                        <span class="badge bg-light text-dark">Unidad 4</span>
+                        <span class="badge bg-info">V.1.0</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                <!-- Controles de Análisis -->
+                <div class="chart-controls">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label">Símbolo</label>
+                            <input type="text" id="tickerInput" class="form-control" 
+                                   value="{{ request.args.get('ticker', 'AAPL') }}" 
+                                   placeholder="AAPL, MSFT, TSLA...">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Período</label>
+                            <select id="periodSelect" class="form-select">
+                                <option value="1mo">1 Mes</option>
+                                <option value="3mo">3 Meses</option>
+                                <option value="6mo">6 Meses</option>
+                                <option value="1y" selected>1 Año</option>
+                                <option value="2y">2 Años</option>
+                                <option value="5y">5 Años</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Intervalo</label>
+                            <select id="intervalSelect" class="form-select">
+                                <option value="1d">Diario</option>
+                                <option value="1wk">Semanal</option>
+                                <option value="1mo">Mensual</option>
+                                <option value="1h">Horario</option>
+                                <option value="5m">5 Minutos</option>
+                                <option value="15m">15 Minutos</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 d-flex align-items-end">
+                            <div class="d-grid w-100">
+                                <button class="btn btn-primary" onclick="loadTechnicalAnalysis()">
+                                    <i class="fas fa-sync-alt"></i> Analizar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="showSMA" checked>
+                                <label class="form-check-label" for="showSMA">SMA</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="showEMA" checked>
+                                <label class="form-check-label" for="showEMA">EMA</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="showBollinger" checked>
+                                <label class="form-check-label" for="showBollinger">Bollinger</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="showVolume" checked>
+                                <label class="form-check-label" for="showVolume">Volumen</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="showFibonacci">
+                                <label class="form-check-label" for="showFibonacci">Fibonacci</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Indicador de Carga -->
+                <div id="loadingIndicator" class="text-center d-none">
+                    <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                    <h5 class="mt-3">Analizando datos técnicos...</h5>
+                    <p class="text-muted">Calculando indicadores, patrones y señales</p>
+                </div>
+                
+                <!-- Pestañas de Análisis -->
+                <div id="analysisContent" class="d-none">
+                    <ul class="nav nav-tabs" id="analysisTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="summary-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#summary" type="button">
+                                <i class="fas fa-chart-pie"></i> Resumen
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="chart-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#chart" type="button">
+                                <i class="fas fa-chart-line"></i> Gráfico
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="indicators-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#indicators" type="button">
+                                <i class="fas fa-wave-square"></i> Indicadores
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="patterns-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#patterns" type="button">
+                                <i class="fas fa-star"></i> Patrones
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="signals-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#signals" type="button">
+                                <i class="fas fa-bullhorn"></i> Señales
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="fibonacci-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#fibonacci" type="button">
+                                <i class="fas fa-percentage"></i> Fibonacci
+                            </button>
+                        </li>
+                    </ul>
+                    
+                    <div class="tab-content" id="analysisTabContent">
+                        <!-- Pestaña 1: Resumen -->
+                        <div class="tab-pane fade show active" id="summary" role="tabpanel">
+                            <div class="row">
+                                <div class="col-md-8">
+                                    <div class="card mb-4">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-chart-bar"></i> Análisis Técnico Consolidado
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="row" id="summaryMetrics">
+                                                <!-- Métricas se cargarán aquí -->
+                                            </div>
+                                            
+                                            <div class="mt-4">
+                                                <h6>Recomendación del Sistema</h6>
+                                                <div id="recommendationCard" class="card">
+                                                    <!-- Recomendación se cargará aquí -->
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-map-marked-alt"></i> Niveles Clave
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="row">
+                                                <div class="col-md-6">
+                                                    <h6>Soportes</h6>
+                                                    <div id="supportLevels" class="mb-3">
+                                                        <!-- Niveles de soporte -->
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <h6>Resistencias</h6>
+                                                    <div id="resistanceLevels">
+                                                        <!-- Niveles de resistencia -->
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="col-md-4">
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-info text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-lightbulb"></i> Insights Rápidos
+                                            </h6>
+                                        </div>
+                                        <div class="card-body" id="quickInsights">
+                                            <!-- Insights se cargarán aquí -->
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-history"></i> Historial de Señales
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="signalHistory" style="max-height: 300px; overflow-y: auto;">
+                                                <!-- Historial de señales -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Pestaña 2: Gráfico -->
+                        <div class="tab-pane fade" id="chart" role="tabpanel">
+                            <div class="row">
+                                <div class="col-12">
+                                    <div class="card">
+                                        <div class="card-header">
+                                            <div class="d-flex justify-content-between align-items-center">
+                                                <h6 class="mb-0">Gráfico de Análisis Técnico</h6>
+                                                <div class="btn-group btn-group-sm" role="group">
+                                                    <button type="button" class="btn btn-outline-primary active" 
+                                                            onclick="changeChartType('candlestick')">
+                                                        <i class="fas fa-chart-candle"></i> Velas
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-primary" 
+                                                            onclick="changeChartType('line')">
+                                                        <i class="fas fa-chart-line"></i> Línea
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-primary" 
+                                                            onclick="changeChartType('area')">
+                                                        <i class="fas fa-chart-area"></i> Área
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="technicalChart" class="technical-chart"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Pestaña 3: Indicadores -->
+                        <div class="tab-pane fade" id="indicators" role="tabpanel">
+                            <div class="row">
+                                <!-- Indicadores de Tendencia -->
+                                <div class="col-md-6">
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-primary text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-chart-line"></i> Indicadores de Tendencia
+                                            </h6>
+                                        </div>
+                                        <div class="card-body" id="trendIndicators">
+                                            <!-- Indicadores de tendencia se cargarán aquí -->
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-success text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-bolt"></i> Indicadores de Momentum
+                                            </h6>
+                                        </div>
+                                        <div class="card-body" id="momentumIndicators">
+                                            <!-- Indicadores de momentum se cargarán aquí -->
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Indicadores de Volatilidad y Volumen -->
+                                <div class="col-md-6">
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-warning text-dark">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-wave-square"></i> Indicadores de Volatilidad
+                                            </h6>
+                                        </div>
+                                        <div class="card-body" id="volatilityIndicators">
+                                            <!-- Indicadores de volatilidad se cargarán aquí -->
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header bg-info text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-chart-bar"></i> Indicadores de Volumen
+                                            </h6>
+                                        </div>
+                                        <div class="card-body" id="volumeIndicators">
+                                            <!-- Indicadores de volumen se cargarán aquí -->
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Pestaña 4: Patrones -->
+                        <div class="tab-pane fade" id="patterns" role="tabpanel">
+                            <div class="row">
+                                <div class="col-md-8">
+                                    <div class="card mb-4">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-star"></i> Patrones de Velas Japonesas
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="candlePatterns">
+                                                <!-- Patrones de velas se cargarán aquí -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-chess-board"></i> Patrones de Precio
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="pricePatterns">
+                                                <!-- Patrones de precio se cargarán aquí -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="col-md-4">
+                                    <div class="card">
+                                        <div class="card-header bg-dark text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-book"></i> Guía de Patrones
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="patternGuide">
+                                                <div class="mb-3">
+                                                    <h6>🔴 Patrones Bajistas</h6>
+                                                    <ul class="small">
+                                                        <li><strong>Shooting Star</strong>: Reversión bajista</li>
+                                                        <li><strong>Evening Star</strong>: Reversión fuerte</li>
+                                                        <li><strong>Bearish Engulfing</strong>: Reversión confirmada</li>
+                                                    </ul>
+                                                </div>
+                                                <div class="mb-3">
+                                                    <h6>🟢 Patrones Alcistas</h6>
+                                                    <ul class="small">
+                                                        <li><strong>Hammer</strong>: Reversión alcista</li>
+                                                        <li><strong>Morning Star</strong>: Reversión fuerte</li>
+                                                        <li><strong>Bullish Engulfing</strong>: Reversión confirmada</li>
+                                                    </ul>
+                                                </div>
+                                                <div>
+                                                    <h6>⚪ Patrones de Continuación</h6>
+                                                    <ul class="small">
+                                                        <li><strong>Doji</strong>: Indecisión</li>
+                                                        <li><strong>Spinning Top</strong>: Consolidación</li>
+                                                    </ul>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Pestaña 5: Señales -->
+                        <div class="tab-pane fade" id="signals" role="tabpanel">
+                            <div class="row">
+                                <div class="col-12">
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-success text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-bullhorn"></i> Señales de Trading Activas
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="row" id="activeSignals">
+                                                <!-- Señales activas se cargarán aquí -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-chart-network"></i> Análisis de Convergencia
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="row">
+                                                <div class="col-md-6">
+                                                    <h6>Convergencia de Indicadores</h6>
+                                                    <div id="indicatorConvergence">
+                                                        <!-- Convergencia se cargará aquí -->
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <h6>Fuerza de la Señal</h6>
+                                                    <div class="progress mb-2" style="height: 25px;">
+                                                        <div id="signalStrengthBar" class="progress-bar" 
+                                                             role="progressbar" style="width: 0%"></div>
+                                                    </div>
+                                                    <div id="signalStrengthText" class="text-center">
+                                                        <!-- Texto de fuerza se cargará aquí -->
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Pestaña 6: Fibonacci -->
+                        <div class="tab-pane fade" id="fibonacci" role="tabpanel">
+                            <div class="row">
+                                <div class="col-md-8">
+                                    <div class="card mb-4">
+                                        <div class="card-header" style="background: linear-gradient(45deg, #8B4513, #D2691E); color: white;">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-percentage"></i> Retrocesos de Fibonacci
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="fibonacciChart" class="technical-chart" style="height: 400px;"></div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-ruler-combined"></i> Extensiones de Fibonacci
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="fibonacciExtensions">
+                                                <!-- Extensiones se cargarán aquí -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="col-md-4">
+                                    <div class="card">
+                                        <div class="card-header bg-dark text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-calculator"></i> Niveles Fibonacci
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="fibonacciLevels">
+                                                <!-- Niveles se cargarán aquí -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card mt-4">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-info-circle"></i> Cómo Usar Fibonacci
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <p class="small">
+                                                <strong>23.6%</strong>: Retroceso débil<br>
+                                                <strong>38.2%</strong>: Retroceso moderado<br>
+                                                <strong>50%</strong>: Punto medio psicológico<br>
+                                                <strong>61.8%</strong>: Retroceso fuerte (áurea)<br>
+                                                <strong>78.6%</strong>: Retroceso profundo
+                                            </p>
+                                            <p class="small text-muted">
+                                                Los niveles Fibonacci funcionan mejor en mercados con tendencia clara.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+<script>
+// Variables globales
+let currentAnalysis = null;
+let currentChart = null;
+let chartType = 'candlestick';
+
+// Cargar análisis al inicio si hay ticker en URL
+document.addEventListener('DOMContentLoaded', function() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const ticker = urlParams.get('ticker');
+    
+    if (ticker) {
+        document.getElementById('tickerInput').value = ticker.toUpperCase();
+        setTimeout(() => loadTechnicalAnalysis(), 500);
+    }
+});
+
+// Helpers para medias móviles
+function calculateSMA(values, period) {
+    const result = [];
+    for (let i = 0; i < values.length; i++) {
+        if (i < period - 1 || values[i] == null) {
+            result.push(null);
+            continue;
+        }
+        let sum = 0;
+        for (let j = i - period + 1; j <= i; j++) {
+            sum += values[j];
+        }
+        result.push(sum / period);
+    }
+    return result;
+}
+
+function calculateEMA(values, period) {
+    const result = [];
+    const k = 2 / (period + 1);
+    let emaPrev = null;
+    for (let i = 0; i < values.length; i++) {
+        const price = values[i];
+        if (price == null) {
+            result.push(null);
+            continue;
+        }
+        if (i < period - 1) {
+            result.push(null);
+            continue;
+        }
+        if (emaPrev === null) {
+            // primer EMA = SMA del periodo
+            let sum = 0;
+            for (let j = i - period + 1; j <= i; j++) {
+                sum += values[j];
+            }
+            emaPrev = sum / period;
+        } else {
+            emaPrev = price * k + emaPrev * (1 - k);
+        }
+        result.push(emaPrev);
+    }
+    return result;
+}
+
+// Función principal para cargar análisis técnico
+function loadTechnicalAnalysis() {
+    const ticker = document.getElementById('tickerInput').value.toUpperCase();
+    const period = document.getElementById('periodSelect').value;
+    const interval = document.getElementById('intervalSelect').value;
+    
+    if (!ticker) {
+        alert('Por favor ingresa un símbolo');
+        return;
+    }
+    
+    // Mostrar loading
+    document.getElementById('loadingIndicator').classList.remove('d-none');
+    document.getElementById('analysisContent').classList.add('d-none');
+    
+    // Obtener datos primero
+    fetch(`/api/stock/${ticker}?period=${period}&interval=${interval}`)
+        .then(response => response.json())
+        .then(stockData => {
+            // Luego realizar análisis técnico
+            return fetch('/api/technical/analyze', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    ticker: ticker,
+                    data: stockData.data,
+                    period: period,
+                    interval: interval
+                })
+            });
+        })
+        .then(response => response.json())
+        .then(analysis => {
+            currentAnalysis = analysis;
+            displayAnalysisResults(analysis);
+        })
+        .catch(error => {
+            alert(`Error en análisis técnico: ${error.message}`);
+            console.error(error);
+        })
+        .finally(() => {
+            document.getElementById('loadingIndicator').classList.add('d-none');
+        });
+}
+
+// Mostrar resultados del análisis
+function displayAnalysisResults(analysis) {
+    if (!analysis || analysis.error) {
+        alert('Error en el análisis: ' + (analysis?.error || 'Desconocido'));
+        return;
+    }
+    
+    // Mostrar contenido
+    document.getElementById('analysisContent').classList.remove('d-none');
+    
+    // Actualizar todas las secciones
+    updateSummary(analysis);
+    updateChart(analysis);
+    updateIndicators(analysis);
+    updatePatterns(analysis);
+    updateSignals(analysis);
+    updateFibonacci(analysis);
+    
+    // Activar primera pestaña
+    const firstTab = new bootstrap.Tab(document.querySelector('#summary-tab'));
+    firstTab.show();
+}
+
+// ============================================================================
+// 1. ACTUALIZAR RESUMEN
+// ============================================================================
+function updateSummary(analysis) {
+    const summary = analysis.summary || {};
+    const signals = analysis.signals || [];
+    
+    // Métricas principales
+    const metricsHtml = `
+        <div class="col-md-3 text-center">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <small class="text-muted">Tendencia</small><br>
+                    <h4 class="mt-1 ${summary.trend?.includes('ALCISTA') ? 'text-success' : 
+                                     summary.trend?.includes('BAJISTA') ? 'text-danger' : 'text-secondary'}">
+                        ${summary.trend || 'N/A'}
+                    </h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 text-center">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <small class="text-muted">Momentum</small><br>
+                    <h4 class="mt-1 ${summary.momentum === 'ALCISTA' ? 'text-success' : 
+                                     summary.momentum === 'BAJISTA' ? 'text-danger' : 'text-warning'}">
+                        ${summary.momentum || 'N/A'}
+                    </h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 text-center">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <small class="text-muted">Volatilidad</small><br>
+                    <h4 class="mt-1 ${summary.volatility === 'ALTA' ? 'text-warning' : 
+                                     summary.volatility === 'BAJA' ? 'text-success' : 'text-secondary'}">
+                        ${summary.volatility || 'N/A'}
+                    </h4>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 text-center">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <small class="text-muted">Confianza</small><br>
+                    <h4 class="mt-1 ${(summary.confidence || 0) > 70 ? 'text-success' : 
+                                     (summary.confidence || 0) > 50 ? 'text-warning' : 'text-danger'}">
+                        ${summary.confidence ? summary.confidence.toFixed(1) + '%' : 'N/A'}
+                    </h4>
+                </div>
+            </div>
+        </div>
+    `;
+    document.getElementById('summaryMetrics').innerHTML = metricsHtml;
+    
+    // Recomendación
+    const consolidatedSignal = signals.find(s => s.indicator === 'CONSOLIDATED');
+    let recommendationHtml = '';
+    
+    if (consolidatedSignal) {
+        const signalClass = consolidatedSignal.signal === 'BUY' ? 'signal-buy' : 
+                          consolidatedSignal.signal === 'SELL' ? 'signal-sell' : 'signal-neutral';
+        
+        recommendationHtml = `
+            <div class="card-body ${signalClass}">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h3 class="mb-1 ${consolidatedSignal.signal === 'BUY' ? 'text-success' : 
+                                        consolidatedSignal.signal === 'SELL' ? 'text-danger' : 'text-secondary'}">
+                            ${consolidatedSignal.signal === 'BUY' ? '🟢 COMPRAR' : 
+                              consolidatedSignal.signal === 'SELL' ? '🔴 VENDER' : '⚪ NEUTRAL'}
+                        </h3>
+                        <p class="mb-0">${consolidatedSignal.reason}</p>
+                        <small class="text-muted">Confianza: ${consolidatedSignal.confidence}%</small>
+                    </div>
+                    <div class="text-end">
+                        <h4 class="mb-0">$${summary.current_price?.toFixed(2) || 'N/A'}</h4>
+                        <small>Precio actual</small>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+    document.getElementById('recommendationCard').innerHTML = recommendationHtml;
+    
+    // Niveles clave
+    const keyLevels = summary.key_levels || {};
+    const fibLevels = keyLevels.fibonacci_level || {};
+    
+    let supportHtml = '<ul class="list-unstyled">';
+    const supports = analysis.support_resistance?.levels?.supports || [];
+    supports.slice(-3).reverse().forEach(level => {
+        const diff = ((summary.current_price - level) / level * 100).toFixed(1);
+        supportHtml += `
+            <li class="mb-2">
+                <div class="d-flex justify-content-between">
+                    <span>$${level.toFixed(2)}</span>
+                    <span class="${parseFloat(diff) > 0 ? 'text-success' : 'text-danger'}">
+                        ${diff}%
+                    </span>
+                </div>
+                <div class="progress" style="height: 5px;">
+                    <div class="progress-bar bg-success" style="width: ${Math.min(100, Math.max(0, parseFloat(diff) + 50))}%"></div>
+                </div>
+            </li>
+        `;
+    });
+    supportHtml += '</ul>';
+    document.getElementById('supportLevels').innerHTML = supportHtml;
+    
+    let resistanceHtml = '<ul class="list-unstyled">';
+    const resistances = analysis.support_resistance?.levels?.resistances || [];
+    resistances.slice(-3).reverse().forEach(level => {
+        const diff = ((level - summary.current_price) / summary.current_price * 100).toFixed(1);
+        resistanceHtml += `
+            <li class="mb-2">
+                <div class="d-flex justify-content-between">
+                    <span>$${level.toFixed(2)}</span>
+                    <span class="${parseFloat(diff) > 0 ? 'text-success' : 'text-danger'}">
+                        ${diff}%
+                    </span>
+                </div>
+                <div class="progress" style="height: 5px;">
+                    <div class="progress-bar bg-danger" style="width: ${Math.min(100, Math.max(0, parseFloat(diff) + 50))}%"></div>
+                </div>
+            </li>
+        `;
+    });
+    resistanceHtml += '</ul>';
+    document.getElementById('resistanceLevels').innerHTML = resistanceHtml;
+    
+    // Insights rápidos
+    let insightsHtml = '<ul class="list-unstyled">';
+    
+    // Insight de RSI
+    const rsiValue = analysis.momentum_indicators?.rsi?.value;
+    if (rsiValue) {
+        if (rsiValue < 30) {
+            insightsHtml += `<li class="mb-2"><i class="fas fa-check-circle text-success"></i> RSI en sobreventa</li>`;
+        } else if (rsiValue > 70) {
+            insightsHtml += `<li class="mb-2"><i class="fas fa-exclamation-triangle text-warning"></i> RSI en sobrecompra</li>`;
+        }
+    }
+    
+    // Insight de MACD
+    const macdSignal = analysis.momentum_indicators?.macd?.current_signal;
+    if (macdSignal === 'BULLISH') {
+        insightsHtml += `<li class="mb-2"><i class="fas fa-arrow-up text-success"></i> MACD alcista</li>`;
+    } else if (macdSignal === 'BEARISH') {
+        insightsHtml += `<li class="mb-2"><i class="fas fa-arrow-down text-danger"></i> MACD bajista</li>`;
+    }
+    
+    // Insight de Golden Cross
+    const crossSignal = analysis.trend_indicators?.cross?.current_signal;
+    if (crossSignal === 'BULLISH') {
+        insightsHtml += `<li class="mb-2"><i class="fas fa-cross text-success"></i> Golden Cross activo</li>`;
+    } else if (crossSignal === 'BEARISH') {
+        insightsHtml += `<li class="mb-2"><i class="fas fa-cross text-danger"></i> Death Cross activo</li>`;
+    }
+    
+    // Insight de Fibonacci
+    const closestFib = fibLevels.closest_levels;
+    if (closestFib?.support || closestFib?.resistance) {
+        insightsHtml += `<li class="mb-2"><i class="fas fa-percentage text-info"></i> Cerca de nivel Fibonacci</li>`;
+    }
+    
+    insightsHtml += '</ul>';
+    document.getElementById('quickInsights').innerHTML = insightsHtml;
+    
+    // Historial de señales
+    updateSignalHistory(analysis);
+}
+
+// ============================================================================
+// 2. ACTUALIZAR GRÁFICO
+// ============================================================================
+function updateChart(analysis) {
+    const stockData = analysis.original_data || [];
+    
+    if (stockData.length === 0) return;
+    
+    // Preparar datos para Plotly
+    const dates = stockData.map(d => new Date(d.Date));
+    const opens = stockData.map(d => d.Open);
+    const highs = stockData.map(d => d.High);
+    const lows = stockData.map(d => d.Low);
+    const closes = stockData.map(d => d.Close);
+    const volumes = stockData.map(d => d.Volume);
+    
+    // Trazas base según tipo de gráfico
+    let priceTrace;
+    
+    if (chartType === 'candlestick') {
+        priceTrace = {
+            x: dates,
+            open: opens,
+            high: highs,
+            low: lows,
+            close: closes,
+            type: 'candlestick',
+            name: 'Precio',
+            yaxis: 'y1',
+            increasing: {line: {color: '#198754'}},
+            decreasing: {line: {color: '#dc3545'}}
+        };
+    } else if (chartType === 'line') {
+        priceTrace = {
+            x: dates,
+            y: closes,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'Precio',
+            yaxis: 'y1',
+            line: {color: '#0d6efd', width: 2}
+        };
+    } else { // area
+        priceTrace = {
+            x: dates,
+            y: closes,
+            type: 'scatter',
+            mode: 'lines',
+            fill: 'tozeroy',
+            name: 'Precio',
+            yaxis: 'y1',
+            line: {color: '#0d6efd', width: 2},
+            fillcolor: 'rgba(13, 110, 253, 0.1)'
+        };
+    }
+    
+    const traces = [priceTrace];
+    
+    const sma10 = calculateSMA(closes, 10);
+    const sma20 = calculateSMA(closes, 20);
+    const sma50 = calculateSMA(closes, 50);
+    const ema10 = calculateEMA(closes, 10);
+    const ema20 = calculateEMA(closes, 20);
+    const ema50 = calculateEMA(closes, 50);
+    
+    const showSMA = document.getElementById('showSMA').checked;
+    const showEMA = document.getElementById('showEMA').checked;
+    
+    if (showSMA) {
+        traces.push({
+            x: dates,
+            y: sma10,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'SMA 10',
+            yaxis: 'y1',
+            line: {color: '#f1c40f', width: 1.3}
+        });
+        traces.push({
+            x: dates,
+            y: sma20,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'SMA 20',
+            yaxis: 'y1',
+            line: {color: '#2980b9', width: 1.3}
+        });
+        traces.push({
+            x: dates,
+            y: sma50,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'SMA 50',
+            yaxis: 'y1',
+            line: {color: '#8e44ad', width: 1.3}
+        });
+    }
+    
+    if (showEMA) {
+        traces.push({
+            x: dates,
+            y: ema10,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'EMA 10',
+            yaxis: 'y1',
+            line: {color: '#ff69b4', width: 1.3}
+        });
+        traces.push({
+            x: dates,
+            y: ema20,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'EMA 20',
+            yaxis: 'y1',
+            line: {color: '#2ecc71', width: 1.3}
+        });
+        traces.push({
+            x: dates,
+            y: ema50,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'EMA 50',
+            yaxis: 'y1',
+            line: {color: '#8b4513', width: 1.3}
+        });
+    }
+    
+    // Agregar Bandas de Bollinger si está seleccionado
+    if (document.getElementById('showBollinger').checked && analysis.volatility_indicators?.bollinger) {
+        const bb = analysis.volatility_indicators.bollinger;
+        
+        traces.push({
+            x: dates,
+            y: bb.upper_band,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'BB Superior',
+            yaxis: 'y1',
+            line: {color: 'rgba(255, 107, 107, 0.5)', width: 1, dash: 'dash'},
+            fill: 'tonexty',
+            fillcolor: 'rgba(255, 107, 107, 0.1)'
+        });
+        
+        traces.push({
+            x: dates,
+            y: bb.middle_band,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'BB Media',
+            yaxis: 'y1',
+            line: {color: 'rgba(255, 107, 107, 0.7)', width: 1}
+        });
+        
+        traces.push({
+            x: dates,
+            y: bb.lower_band,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'BB Inferior',
+            yaxis: 'y1',
+            line: {color: 'rgba(255, 107, 107, 0.5)', width: 1, dash: 'dash'},
+            fill: 'tonexty',
+            fillcolor: 'rgba(255, 107, 107, 0.1)'
+        });
+    }
+    
+    // Agregar volumen si está seleccionado
+    if (document.getElementById('showVolume').checked) {
+        const volumeTrace = {
+            x: dates,
+            y: volumes,
+            type: 'bar',
+            name: 'Volumen',
+            yaxis: 'y2',
+            marker: {color: 'rgba(100, 100, 100, 0.3)'}
+        };
+        traces.push(volumeTrace);
+    }
+    
+    // Layout del gráfico
+    const layout = {
+        title: `Análisis Técnico - ${document.getElementById('tickerInput').value}`,
+        xaxis: {
+            title: 'Fecha',
+            type: 'date',
+            rangeslider: {visible: true},
+            rangeslider_thickness: 0.1
+        },
+        yaxis: {
+            title: 'Precio ($)',
+            side: 'left',
+            showgrid: false,
+            domain: document.getElementById('showVolume').checked ? [0.3, 1] : [0, 1]
+        },
+        yaxis2: {
+            title: 'Volumen',
+            overlaying: 'y',
+            side: 'right',
+            showgrid: false,
+            domain: [0, 0.25]
+        },
+        legend: {
+            x: 0,
+            y: 1.2,
+            orientation: 'h',
+            bgcolor: 'rgba(255, 255, 255, 0.8)'
+        },
+        margin: {t: 50, r: 50, b: 50, l: 50},
+        hovermode: 'x unified',
+        plot_bgcolor: 'rgba(240, 240, 240, 0.5)',
+        paper_bgcolor: 'white'
+    };
+    
+    // Renderizar gráfico
+    Plotly.newPlot('technicalChart', traces, layout);
+    currentChart = traces;
+}
+
+// Cambiar tipo de gráfico
+function changeChartType(type) {
+    chartType = type;
+    
+    // Actualizar botones activos
+    document.querySelectorAll('#chart .btn-group .btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    event.target.classList.add('active');
+    
+    // Actualizar gráfico
+    if (currentAnalysis) {
+        updateChart(currentAnalysis);
+    }
+}
+
+// ============================================================================
+// 3. ACTUALIZAR INDICADORES
+// ============================================================================
+function updateIndicators(analysis) {
+    // Indicadores de Tendencia
+    const trendIndicators = analysis.trend_indicators || {};
+    const cross = trendIndicators.cross || {};
+    
+    let trendHtml = `
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <div class="card indicator-card">
+                    <div class="card-body">
+                        <h6>Medias Móviles</h6>
+                        <div class="row">
+                            <div class="col-6">
+                                <small class="text-muted">SMA 20</small><br>
+                                <strong>$${trendIndicators.sma?.sma_20?.toFixed(2) || 'N/A'}</strong>
+                            </div>
+                            <div class="col-6">
+                                <small class="text-muted">EMA 20</small><br>
+                                <strong>$${trendIndicators.sma?.ema_20?.toFixed(2) || 'N/A'}</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-3">
+                <div class="card indicator-card ${cross.current_signal === 'BULLISH' ? 'signal-buy' : 
+                                                  cross.current_signal === 'BEARISH' ? 'signal-sell' : 'signal-neutral'}">
+                    <div class="card-body">
+                        <h6>Golden/Death Cross</h6>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <small class="text-muted">EMA50: $${cross.fast_value?.toFixed(2) || 'N/A'}</small><br>
+                                <small class="text-muted">EMA200: $${cross.slow_value?.toFixed(2) || 'N/A'}</small>
+                            </div>
+                            <div class="text-end">
+                                <h5 class="mb-0">${cross.current_signal === 'BULLISH' ? '🟢' : 
+                                                   cross.current_signal === 'BEARISH' ? '🔴' : '⚪'}</h5>
+                                <small>${cross.current_signal || 'NEUTRAL'}</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    document.getElementById('trendIndicators').innerHTML = trendHtml;
+    
+    // Indicadores de Momentum
+    const momentumIndicators = analysis.momentum_indicators || {};
+    const rsi = momentumIndicators.rsi || {};
+    const macd = momentumIndicators.macd || {};
+    
+    let momentumHtml = `
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <div class="card indicator-card ${rsi.value < 30 ? 'signal-buy' : 
+                                                  rsi.value > 70 ? 'signal-sell' : 'signal-neutral'}">
+                    <div class="card-body">
+                        <h6>RSI (14)</h6>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h2 class="mb-0 ${rsi.value < 30 ? 'text-success' : 
+                                                   rsi.value > 70 ? 'text-danger' : 'text-secondary'}">
+                                    ${rsi.value?.toFixed(1) || 'N/A'}
+                                </h2>
+                                <small class="text-muted">${rsi.signal || 'NEUTRAL'}</small>
+                            </div>
+                            <div class="text-end">
+                                <div class="progress" style="width: 100px; height: 20px;">
+                                    <div class="progress-bar ${rsi.value < 30 ? 'bg-success' : 
+                                                              rsi.value > 70 ? 'bg-danger' : 'bg-warning'}" 
+                                         style="width: ${Math.min(100, rsi.value || 0)}%">
+                                    </div>
+                                </div>
+                                <small>30-70</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6 mb-3">
+                <div class="card indicator-card ${macd.current_signal === 'BULLISH' ? 'signal-buy' : 
+                                                  macd.current_signal === 'BEARISH' ? 'signal-sell' : 'signal-neutral'}">
+                    <div class="card-body">
+                        <h6>MACD</h6>
+                        <div class="row">
+                            <div class="col-4">
+                                <small class="text-muted">MACD</small><br>
+                                <strong>${macd.current_values?.macd?.toFixed(3) || 'N/A'}</strong>
+                            </div>
+                            <div class="col-4">
+                                <small class="text-muted">Señal</small><br>
+                                <strong>${macd.current_values?.signal?.toFixed(3) || 'N/A'}</strong>
+                            </div>
+                            <div class="col-4">
+                                <small class="text-muted">Hist</small><br>
+                                <strong class="${(macd.current_values?.histogram || 0) > 0 ? 'text-success' : 'text-danger'}">
+                                    ${macd.current_values?.histogram?.toFixed(3) || 'N/A'}
+                                </strong>
+                            </div>
+                        </div>
+                        <small class="text-muted">${macd.current_signal || 'NEUTRAL'}</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    document.getElementById('momentumIndicators').innerHTML = momentumHtml;
+    
+    // Indicadores de Volatilidad
+    const volatilityIndicators = analysis.volatility_indicators || {};
+    const bollinger = volatilityIndicators.bollinger || {};
+    
+    let volatilityHtml = `
+        <div class="row">
+            <div class="col-md-12">
+                <div class="card indicator-card">
+                    <div class="card-body">
+                        <h6>Bandas de Bollinger</h6>
+                        <div class="row">
+                            <div class="col-4">
+                                <small class="text-muted">Superior</small><br>
+                                <strong>$${bollinger.current_values?.upper?.toFixed(2) || 'N/A'}</strong>
+                            </div>
+                            <div class="col-4">
+                                <small class="text-muted">Media</small><br>
+                                <strong>$${bollinger.current_values?.middle?.toFixed(2) || 'N/A'}</strong>
+                            </div>
+                            <div class="col-4">
+                                <small class="text-muted">Inferior</small><br>
+                                <strong>$${bollinger.current_values?.lower?.toFixed(2) || 'N/A'}</strong>
+                            </div>
+                        </div>
+                        <div class="row mt-2">
+                            <div class="col-6">
+                                <small class="text-muted">%B</small><br>
+                                <strong class="${(bollinger.current_values?.percent_b || 0) > 100 ? 'text-danger' : 
+                                                (bollinger.current_values?.percent_b || 0) < 0 ? 'text-success' : 'text-secondary'}">
+                                    ${bollinger.current_values?.percent_b?.toFixed(1) || 'N/A'}%
+                                </strong>
+                            </div>
+                            <div class="col-6">
+                                <small class="text-muted">Ancho</small><br>
+                                <strong>${bollinger.current_values?.bandwidth?.toFixed(2) || 'N/A'}%</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    document.getElementById('volatilityIndicators').innerHTML = volatilityHtml;
+    
+    // Indicadores de Volumen (simplificado por ahora)
+    let volumeHtml = `
+        <div class="alert alert-info">
+            <i class="fas fa-info-circle"></i>
+            Los indicadores de volumen avanzados (OBV, VWAP, etc.) estarán disponibles en la próxima actualización.
+        </div>
+    `;
+    document.getElementById('volumeIndicators').innerHTML = volumeHtml;
+}
+
+// ============================================================================
+// 4. ACTUALIZAR PATRONES
+// ============================================================================
+function updatePatterns(analysis) {
+    const patterns = analysis.candlestick_patterns || [];
+    const srLevels = analysis.support_resistance?.levels || {};
+    
+    // Patrones de velas
+    let candlesHtml = '';
+    
+    if (patterns.length > 0) {
+        patterns.slice(-10).reverse().forEach(pattern => {
+            const isBullish = pattern.pattern.includes('BULLISH') || 
+                            pattern.pattern.includes('HAMMER') || 
+                            pattern.pattern.includes('MORNING');
+            const patternClass = isBullish ? 'candle-bullish' : 'candle-bearish';
+            
+            candlesHtml += `
+                <div class="candle-pattern ${patternClass}">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <h6 class="mb-1">
+                                <span class="badge ${isBullish ? 'bg-success' : 'bg-danger'} pattern-badge">
+                                    ${pattern.pattern}
+                                </span>
+                                ${new Date(pattern.date).toLocaleDateString()}
+                            </h6>
+                            <p class="mb-0 small">${pattern.description}</p>
+                        </div>
+                        <div class="text-end">
+                            <strong>$${pattern.price?.toFixed(2) || 'N/A'}</strong><br>
+                            <small class="text-muted">${pattern.confidence || ''}</small>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+    } else {
+        candlesHtml = `
+            <div class="alert alert-warning">
+                <i class="fas fa-exclamation-triangle"></i>
+                No se detectaron patrones de velas en el período analizado.
+            </div>
+        `;
+    }
+    document.getElementById('candlePatterns').innerHTML = candlesHtml;
+    
+    // Patrones de precio (soportes/resistencias)
+    let pricePatternsHtml = `
+        <div class="row">
+            <div class="col-md-6">
+                <h6>Patrones de Soportes</h6>
+                <ul class="list-group">
+    `;
+    
+    const supports = srLevels.supports || [];
+    supports.slice(-5).reverse().forEach((level, i) => {
+        const strength = srLevels.strength?.supports?.[level] || 0;
+        pricePatternsHtml += `
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                $${level.toFixed(2)}
+                <span class="badge ${strength > 50 ? 'bg-success' : 
+                                   strength > 30 ? 'bg-warning' : 'bg-secondary'} rounded-pill">
+                    ${strength.toFixed(0)}%
+                </span>
+            </li>
+        `;
+    });
+    
+    pricePatternsHtml += `
+                </ul>
+            </div>
+            <div class="col-md-6">
+                <h6>Patrones de Resistencias</h6>
+                <ul class="list-group">
+    `;
+    
+    const resistances = srLevels.resistances || [];
+    resistances.slice(-5).reverse().forEach((level, i) => {
+        const strength = srLevels.strength?.resistances?.[level] || 0;
+        pricePatternsHtml += `
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                $${level.toFixed(2)}
+                <span class="badge ${strength > 50 ? 'bg-success' : 
+                                   strength > 30 ? 'bg-warning' : 'bg-secondary'} rounded-pill">
+                    ${strength.toFixed(0)}%
+                </span>
+            </li>
+        `;
+    });
+    
+    pricePatternsHtml += `
+                </ul>
+            </div>
+        </div>
+    `;
+    document.getElementById('pricePatterns').innerHTML = pricePatternsHtml;
+}
+
+// ============================================================================
+// 5. ACTUALIZAR SEÑALES
+// ============================================================================
+function updateSignals(analysis) {
+    const signals = analysis.signals || [];
+    const buySignals = signals.filter(s => s.signal === 'BUY' && s.indicator !== 'CONSOLIDATED');
+    const sellSignals = signals.filter(s => s.signal === 'SELL' && s.indicator !== 'CONSOLIDATED');
+    const consolidatedSignal = signals.find(s => s.indicator === 'CONSOLIDATED');
+    
+    // Señales activas
+    let activeSignalsHtml = '';
+    
+    if (signals.length > 0) {
+        activeSignalsHtml += `
+            <div class="col-md-12 mb-4">
+                <div class="card ${consolidatedSignal.signal === 'BUY' ? 'signal-buy' : 
+                                  consolidatedSignal.signal === 'SELL' ? 'signal-sell' : 'signal-neutral'}">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h4 class="mb-0">Señal Consolidada</h4>
+                                <p class="mb-0">${consolidatedSignal.reason}</p>
+                            </div>
+                            <div class="text-end">
+                                <h2 class="mb-0 ${consolidatedSignal.signal === 'BUY' ? 'text-success' : 
+                                                   consolidatedSignal.signal === 'SELL' ? 'text-danger' : 'text-secondary'}">
+                                    ${consolidatedSignal.signal}
+                                </h2>
+                                <small>Confianza: ${consolidatedSignal.confidence}%</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Señales individuales
+        const allSignals = [...buySignals, ...sellSignals];
+        allSignals.forEach(signal => {
+            activeSignalsHtml += `
+                <div class="col-md-6 mb-3">
+                    <div class="card indicator-card ${signal.signal === 'BUY' ? 'signal-buy' : 'signal-sell'}">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="mb-0">${signal.indicator}</h6>
+                                    <small>${signal.reason}</small>
+                                </div>
+                                <div class="text-end">
+                                    <span class="badge ${signal.signal === 'BUY' ? 'bg-success' : 'bg-danger'}">
+                                        ${signal.signal}
+                                    </span><br>
+                                    <small>${signal.strength}</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+    } else {
+        activeSignalsHtml = `
+            <div class="col-12">
+                <div class="alert alert-info">
+                    <i class="fas fa-info-circle"></i>
+                    No se generaron señales de trading en este análisis.
+                </div>
+            </div>
+        `;
+    }
+    document.getElementById('activeSignals').innerHTML = activeSignalsHtml;
+    
+    // Convergencia de indicadores
+    const totalSignals = buySignals.length + sellSignals.length;
+    const buyPercentage = totalSignals > 0 ? (buySignals.length / totalSignals * 100) : 50;
+    
+    let convergenceHtml = `
+        <div class="mb-3">
+            <small>Convergencia Alcista</small>
+            <div class="progress" style="height: 20px;">
+                <div class="progress-bar bg-success" style="width: ${buyPercentage}%">
+                    ${buySignals.length} indicadores
+                </div>
+            </div>
+        </div>
+        <div>
+            <small>Convergencia Bajista</small>
+            <div class="progress" style="height: 20px;">
+                <div class="progress-bar bg-danger" style="width: ${100 - buyPercentage}%">
+                    ${sellSignals.length} indicadores
+                </div>
+            </div>
+        </div>
+    `;
+    document.getElementById('indicatorConvergence').innerHTML = convergenceHtml;
+    
+    // Fuerza de la señal
+    const confidence = consolidatedSignal?.confidence || 50;
+    let strengthText = '';
+    let strengthClass = '';
+    
+    if (confidence > 70) {
+        strengthText = 'FUERTE';
+        strengthClass = 'bg-success';
+    } else if (confidence > 50) {
+        strengthText = 'MODERADA';
+        strengthClass = 'bg-warning';
+    } else {
+        strengthText = 'DÉBIL';
+        strengthClass = 'bg-danger';
+    }
+    
+    document.getElementById('signalStrengthBar').style.width = `${confidence}%`;
+    document.getElementById('signalStrengthBar').className = `progress-bar ${strengthClass}`;
+    document.getElementById('signalStrengthText').innerHTML = `
+        <h4 class="${confidence > 70 ? 'text-success' : 
+                     confidence > 50 ? 'text-warning' : 'text-danger'}">
+            ${strengthText}
+        </h4>
+        <small>${confidence}% de confianza</small>
+    `;
+}
+
+// ============================================================================
+// 6. ACTUALIZAR FIBONACCI
+// ============================================================================
+function updateFibonacci(analysis) {
+    const fibonacci = analysis.support_resistance?.fibonacci || {};
+    const levels = fibonacci.levels || {};
+    const currentPrice = analysis.summary?.current_price || 0;
+    
+    // Gráfico de Fibonacci
+    if (Object.keys(levels).length > 0) {
+        const dates = analysis.original_data?.map(d => new Date(d.Date)) || [];
+        const closes = analysis.original_data?.map(d => d.Close) || [];
+        
+        // Traza de precios
+        const priceTrace = {
+            x: dates,
+            y: closes,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'Precio',
+            line: {color: '#0d6efd', width: 2}
+        };
+        
+        const traces = [priceTrace];
+        
+        // Agregar líneas de Fibonacci
+        const fibColors = {
+            '0.0': '#FF6B6B',
+            '0.236': '#4ECDC4',
+            '0.382': '#45B7D1',
+            '0.5': '#96CEB4',
+            '0.618': '#FFEAA7',
+            '0.786': '#DDA0DD',
+            '1.0': '#98D8C8'
+        };
+        
+        Object.entries(levels).forEach(([level, price]) => {
+            if (level !== '1.272' && level !== '1.618') { // Solo retrocesos principales
+                traces.push({
+                    x: [dates[0], dates[dates.length - 1]],
+                    y: [price, price],
+                    type: 'scatter',
+                    mode: 'lines',
+                    name: `Fib ${level}`,
+                    line: {
+                        color: fibColors[level] || '#888',
+                        width: 1,
+                        dash: 'dash'
+                    }
+                });
+            }
+        });
+        
+        // Línea del precio actual
+        traces.push({
+            x: [dates[0], dates[dates.length - 1]],
+            y: [currentPrice, currentPrice],
+            type: 'scatter',
+            mode: 'lines',
+            name: 'Precio Actual',
+            line: {color: '#000', width: 2}
+        });
+        
+        const layout = {
+            title: 'Retrocesos de Fibonacci',
+            xaxis: {title: 'Fecha'},
+            yaxis: {title: 'Precio ($)'},
+            legend: {x: 0, y: 1.2, orientation: 'h'},
+            hovermode: 'x unified'
+        };
+        
+        Plotly.newPlot('fibonacciChart', traces, layout);
+    }
+    
+    // Niveles de Fibonacci
+    let levelsHtml = '<div class="table-responsive"><table class="table table-sm">';
+    levelsHtml += '<thead><tr><th>Nivel</th><th>Precio</th><th>Distancia</th><th>Zona</th></tr></thead><tbody>';
+    
+    const sortedLevels = Object.entries(levels).sort((a, b) => b[1] - a[1]);
+    
+    sortedLevels.forEach(([level, price]) => {
+        const distance = ((currentPrice - price) / price * 100).toFixed(1);
+        let zone = '';
+        let rowClass = '';
+        
+        if (Math.abs(parseFloat(distance)) < 2) {
+            zone = 'ACTIVA';
+            rowClass = 'table-warning';
+        } else if (currentPrice > price) {
+            zone = 'RESISTENCIA';
+            rowClass = 'table-danger';
+        } else {
+            zone = 'SOPORTE';
+            rowClass = 'table-success';
+        }
+        
+        levelsHtml += `
+            <tr class="${rowClass}">
+                <td><strong>${parseFloat(level) * 100}%</strong></td>
+                <td>$${price.toFixed(2)}</td>
+                <td class="${parseFloat(distance) > 0 ? 'text-success' : 'text-danger'}">
+                    ${distance}%
+                </td>
+                <td><span class="badge ${zone === 'SOPORTE' ? 'bg-success' : 
+                                       zone === 'RESISTENCIA' ? 'bg-danger' : 'bg-warning'}">
+                    ${zone}
+                </span></td>
+            </tr>
+        `;
+    });
+    
+    levelsHtml += '</tbody></table></div>';
+    document.getElementById('fibonacciLevels').innerHTML = levelsHtml;
+    
+    // Extensiones de Fibonacci
+    const closestLevels = fibonacci.closest_levels || {};
+    let extensionsHtml = '';
+    
+    if (closestLevels.support || closestLevels.resistance) {
+        extensionsHtml = `
+            <div class="alert alert-info">
+                <h6>Niveles Cercanos</h6>
+                ${closestLevels.support ? `
+                    <p>Soporte más cercano: <strong>${closestLevels.support.level} ($${closestLevels.support.price.toFixed(2)})</strong><br>
+                    Distancia: ${closestLevels.support.distance_pct?.toFixed(1)}%</p>
+                ` : ''}
+                ${closestLevels.resistance ? `
+                    <p>Resistencia más cercana: <strong>${closestLevels.resistance.level} ($${closestLevels.resistance.price.toFixed(2)})</strong><br>
+                    Distancia: ${closestLevels.resistance.distance_pct?.toFixed(1)}%</p>
+                ` : ''}
+            </div>
+        `;
+    }
+    document.getElementById('fibonacciExtensions').innerHTML = extensionsHtml;
+}
+
+// ============================================================================
+// FUNCIONES AUXILIARES
+// ============================================================================
+function updateSignalHistory(analysis) {
+    const macdSignals = analysis.momentum_indicators?.macd?.signals || [];
+    const crossEvents = analysis.trend_indicators?.cross?.cross_events || [];
+    
+    let historyHtml = '';
+    
+    // Combinar y ordenar eventos
+    const allEvents = [
+        ...macdSignals.map(s => ({...s, type: 'MACD'})),
+        ...crossEvents.map(s => ({...s, type: 'CROSS'}))
+    ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 10);
+    
+    if (allEvents.length > 0) {
+        allEvents.forEach(event => {
+            const isBullish = event.type === 'BULLISH_CROSS' || event.type === 'GOLDEN_CROSS';
+            historyHtml += `
+                <div class="mb-2 ${isBullish ? 'border-start border-success' : 'border-start border-danger'}" 
+                     style="padding-left: 10px; border-width: 3px !important;">
+                    <div class="d-flex justify-content-between">
+                        <small><strong>${event.type}</strong></small>
+                        <small>$${event.price?.toFixed(2) || 'N/A'}</small>
+                    </div>
+                    <small class="text-muted">${new Date(event.date).toLocaleDateString()}</small>
+                </div>
+            `;
+        });
+    } else {
+        historyHtml = '<div class="text-center text-muted"><small>No hay historial disponible</small></div>';
+    }
+    
+    document.getElementById('signalHistory').innerHTML = historyHtml;
+}
+
+// Exportar análisis
+function exportAnalysis() {
+    if (!currentAnalysis) {
+        alert('No hay análisis para exportar');
+        return;
+    }
+    
+    const dataStr = JSON.stringify(currentAnalysis, null, 2);
+    const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+    const exportFileDefaultName = `analisis_tecnico_${document.getElementById('tickerInput').value}_${new Date().toISOString().split('T')[0]}.json`;
+    
+    const linkElement = document.createElement('a');
+    linkElement.setAttribute('href', dataUri);
+    linkElement.setAttribute('download', exportFileDefaultName);
+    linkElement.click();
+}
+</script>
+{% endblock %}

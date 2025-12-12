@@ -35,7 +35,8 @@ class Config:
     # Tickers permitidos (seguridad)
     ALLOWED_TICKERS = {
         'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA', 'META', 'NVDA', 'JPM', 
-        'JNJ', 'V', 'WMT', 'PG', 'MA', 'HD', 'DIS', 'BAC', 'NFLX', 'ADBE'
+        'JNJ', 'V', 'WMT', 'PG', 'MA', 'HD', 'DIS', 'BAC', 'NFLX', 'ADBE',
+        'SPY'
     }
 
 

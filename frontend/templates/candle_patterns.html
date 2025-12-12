@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}Patrones de Velas - Análisis Detallado{% endblock %}
+
+{% block extra_css %}
+<style>
+    .candle-diagram {
+        width: 100px;
+        height: 60px;
+        position: relative;
+        margin: 0 auto 10px;
+    }
+    .candle-body {
+        position: absolute;
+        width: 40%;
+        left: 30%;
+    }
+    .candle-wick {
+        position: absolute;
+        width: 2px;
+        left: 50%;
+        transform: translateX(-50%);
+    }
+    .bullish-candle .candle-body {
+        background-color: #198754;
+    }
+    .bearish-candle .candle-body {
+        background-color: #dc3545;
+    }
+    .candle-wick {
+        background-color: #666;
+    }
+    .pattern-card {
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+    .pattern-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <!-- Contenido similar al anterior pero enfocado en patrones -->
+        <h2>Análisis de Patrones de Velas</h2>
+        <!-- Implementación similar a technical_analysis.html pero enfocada en patrones -->
+    </div>
+</div>
+{% endblock %}

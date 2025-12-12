@@ -127,7 +127,19 @@ def register_routes(app):
         """
         exports_dir = os.path.join(app.config['BASE_DIR'], 'exports')
         return send_from_directory(exports_dir, filename, as_attachment=True)
+    """
+    Agregar en la función register_routes del app.py existente
+    """
 
+    @app.route('/technical-analysis')
+    def technical_analysis_page():
+        """Página de análisis técnico (Unidad 4)."""
+        return render_template('technical_analysis.html')
+
+    @app.route('/candle-patterns')
+    def candle_patterns_page():
+        """Página de patrones de velas (detalle Unidad 4)."""
+        return render_template('candle_patterns.html')
 
 def register_error_handlers(app):
     """
@@ -197,6 +209,9 @@ if __name__ == '__main__':
     print(f"  • API Estrategias:    http://{host}:{port}/api/strategies/compare")
     print(f"  • API Portafolio:     http://{host}:{port}/api/portfolio/analyze")
     print(f"  • Estado API:         http://{host}:{port}/api/health")
+    # En la sección de ENDPOINTS DISPONIBLES, agregar:
+    print(f"  • Análisis Técnico:    http://{host}:{port}/technical-analysis")
+    print(f"  • API Análisis Técnico: http://{host}:{port}/api/technical/analyze")
     print("\n⚡ Comandos útiles:")
     print("  • pip install -r requirements.txt  # Instalar dependencias")
     print("  • python app.py                     # Iniciar servidor")

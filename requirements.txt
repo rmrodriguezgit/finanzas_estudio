@@ -21,3 +21,16 @@ ipykernel==6.29.5
 # Development
 python-dateutil==2.9.0.post0
 pytz==2024.2
+
+# Agregar estas dependencias a requirements.txt
+
+# Análisis técnico
+ta-lib==0.4.26  # Si está disponible, si no:
+# Para sistemas sin TA-Lib, podemos usar:
+# pip install TA-Lib  # Instalación manual requerida
+# Alternativa si TA-Lib no está disponible:
+# mplfinance==0.12.9b7  # Para gráficos de velas
+
+# Otras utilidades
+scipy==1.11.3
+statsmodels==0.14.0

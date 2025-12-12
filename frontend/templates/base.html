@@ -57,8 +57,12 @@
                             </a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><h6 class="dropdown-header">Próximamente</h6></li>
-                            <li><a class="dropdown-item disabled" href="#">
-                                <span class="badge bg-secondary">U4</span> Análisis Técnico
+                            
+                            <li><a class="dropdown-item" href="{{ url_for('technical_analysis_page') }}">
+                                <span class="badge bg-success">U4</span> Análisis Técnico
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('candle_patterns_page') }}">
+                                <span class="badge bg-success">U4</span> Patrones de Velas
                             </a></li>
                             <li><a class="dropdown-item disabled" href="#">
                                 <span class="badge bg-secondary">U5</span> FOREX
