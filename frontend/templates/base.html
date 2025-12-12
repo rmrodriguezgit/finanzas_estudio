@@ -67,8 +67,11 @@
                             <li><a class="dropdown-item disabled" href="#">
                                 <span class="badge bg-secondary">U5</span> FOREX
                             </a></li>
-                            <li><a class="dropdown-item disabled" href="#">
-                                <span class="badge bg-secondary">U6</span> Series Temporales
+                            <li><a class="dropdown-item" href="{{ url_for('time_series_page') }}">
+                                <span class="badge bg-success">U6</span> Series Temporales
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('arima_analysis_page') }}">
+                                <span class="badge bg-success">U6</span> Análisis ARIMA
                             </a></li>
                         </ul>
                     </li>

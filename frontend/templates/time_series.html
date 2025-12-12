@@ -1,0 +1,1903 @@
+{% extends "base.html" %}
+
+{% block title %}Series Temporales - Unidad 6{% endblock %}
+
+{% block extra_css %}
+<style>
+    .forecast-chart {
+        height: 500px;
+        margin-bottom: 20px;
+    }
+    .model-card {
+        transition: all 0.3s ease;
+        border-left: 4px solid #0d6efd;
+    }
+    .model-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    .best-model {
+        border-left-color: #198754 !important;
+        background-color: rgba(25, 135, 84, 0.05);
+    }
+    .metric-badge {
+        font-size: 0.75em;
+        padding: 0.25em 0.5em;
+    }
+    .confidence-band {
+        fill-opacity: 0.2;
+    }
+    .tab-content {
+        padding: 20px 0;
+    }
+    .model-comparison-table th {
+        position: sticky;
+        top: 0;
+        background: white;
+    }
+    .feature-importance-bar {
+        height: 20px;
+        margin-bottom: 5px;
+        border-radius: 3px;
+        overflow: hidden;
+    }
+    .time-series-controls {
+        background: #f8f9fa;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 30px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Inicio</a></li>
+                <li class="breadcrumb-item active" aria-current="page">
+                    <i class="fas fa-chart-line"></i> Unidad 6: Series Temporales
+                </li>
+            </ol>
+        </nav>
+        
+        <div class="card">
+            <div class="card-header bg-dark text-white">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-crystal-ball"></i> Predicción de Series Temporales
+                    </h5>
+                    <div>
+                        <span class="badge bg-light text-dark">Unidad 6</span>
+                        <span class="badge bg-info">Modelos Profundos + Prophet</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card-body">
+                <!-- Controles Principales -->
+                <div class="time-series-controls">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label">Símbolo</label>
+                            <input type="text" id="tickerInput" class="form-control" 
+                                   value="{{ request.args.get('ticker', 'AAPL') }}" 
+                                   placeholder="AAPL, MSFT, TSLA...">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Período Histórico</label>
+                            <select id="periodSelect" class="form-select">
+                                <option value="6mo">6 Meses</option>
+                                <option value="1y" selected>1 Año</option>
+                                <option value="2y">2 Años</option>
+                                <option value="5y">5 Años</option>
+                                <option value="max">Máximo</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Días a Predecir</label>
+                            <input type="number" id="forecastSteps" class="form-control" 
+                                   value="30" min="5" max="365">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Columna Objetivo</label>
+                            <select id="targetColumn" class="form-select">
+                                <option value="Close" selected>Precio de Cierre</option>
+                                <option value="Open">Precio de Apertura</option>
+                                <option value="High">Máximo</option>
+                                <option value="Low">Mínimo</option>
+                                <option value="Volume">Volumen</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="useProphet" checked>
+                                <label class="form-check-label" for="useProphet">Prophet</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="useLstm" checked>
+                                <label class="form-check-label" for="useLstm">LSTM</label>
+                            </div>
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="useNaive" checked>
+                                <label class="form-check-label" for="useNaive">Naive</label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <div class="d-grid">
+                                <button class="btn btn-dark btn-lg" onclick="runTimeSeriesAnalysis()">
+                                    <i class="fas fa-play-circle"></i> Ejecutar Análisis Predictivo
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Indicador de Carga -->
+                <div id="loadingIndicator" class="text-center d-none">
+                    <div class="spinner-border text-dark" style="width: 4rem; height: 4rem;">
+                        <span class="visually-hidden">Cargando...</span>
+                    </div>
+                    <h4 class="mt-3">Analizando Series Temporales...</h4>
+                    <div class="progress mt-3" style="height: 10px;">
+                        <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated" 
+                             style="width: 0%"></div>
+                    </div>
+                    <p id="progressText" class="text-muted mt-2">Inicializando análisis...</p>
+                </div>
+                
+                <!-- Contenido de Análisis -->
+                <div id="analysisContent" class="d-none">
+                    <!-- Pestañas de Análisis -->
+                    <ul class="nav nav-tabs" id="timeSeriesTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="overview-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#overview" type="button">
+                                <i class="fas fa-chart-pie"></i> Resumen
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="forecasts-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#forecasts" type="button">
+                                <i class="fas fa-crystal-ball"></i> Pronósticos
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="comparison-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#comparison" type="button">
+                                <i class="fas fa-balance-scale"></i> Comparación
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="models-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#models" type="button">
+                                <i class="fas fa-robot"></i> Modelos
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="recommendations-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#recommendations" type="button">
+                                <i class="fas fa-lightbulb"></i> Recomendaciones
+                            </button>
+                        </li>
+                    </ul>
+                    
+                    <div class="tab-content mt-4" id="timeSeriesTabContent">
+                        <!-- Pestaña 1: Resumen -->
+                        <div class="tab-pane fade show active" id="overview" role="tabpanel">
+                            <div class="row">
+                                <div class="col-md-8">
+                                    <div class="card mb-4">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-chart-line"></i> Serie Temporal Histórica
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="historicalChart" class="forecast-chart"></div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-search"></i> Análisis Exploratorio
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="row" id="exploratoryMetrics">
+                                                <!-- Métricas se cargarán aquí -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="col-md-4">
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-info text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-tachometer-alt"></i> Resumen Predictivo
+                                            </h6>
+                                        </div>
+                                        <div class="card-body" id="predictiveSummary">
+                                            <!-- Resumen se cargará aquí -->
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-cogs"></i> Características Generadas
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="featuresInfo">
+                                                <!-- Información de características -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Pestaña 2: Pronósticos -->
+                        <div class="tab-pane fade" id="forecasts" role="tabpanel">
+                            <div class="row">
+                                <div class="col-12">
+                                    <div class="card mb-4">
+                                        <div class="card-header">
+                                            <div class="d-flex justify-content-between align-items-center">
+                                                <h6 class="mb-0">
+                                                    <i class="fas fa-crystal-ball"></i> Pronósticos Combinados
+                                                </h6>
+                                                <div class="btn-group btn-group-sm" role="group">
+                                                    <button type="button" class="btn btn-outline-dark active" 
+                                                            id="forecastModeAll"
+                                                            onclick="showAllForecasts()">
+                                                        Todos
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-dark" 
+                                                            id="forecastModeBest"
+                                                            onclick="showBestForecast()">
+                                                        Mejor Modelo
+                                                    </button>
+                                                    <button type="button" class="btn btn-outline-dark" 
+                                                            id="forecastModeEnsemble"
+                                                            onclick="showEnsembleForecast()">
+                                                        Ensamble
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="forecastChart" class="forecast-chart"></div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="card">
+                                                <div class="card-header">
+                                                    <h6 class="mb-0">Pronósticos Individuales</h6>
+                                                </div>
+                                                <div class="card-body">
+                                                    <div id="individualForecasts">
+                                                        <!-- Pronósticos individuales -->
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="card">
+                                                <div class="card-header">
+                                                    <h6 class="mb-0">Predicciones Numéricas</h6>
+                                                </div>
+                                                <div class="card-body">
+                                                    <div class="table-responsive">
+                                                        <table class="table table-sm" id="numericalForecasts">
+                                                            <thead>
+                                                                <tr id="forecastTableHead">
+                                                                    <th>Fecha</th>
+                                                                    <th>ARIMA</th>
+                                                                    <th>LSTM</th>
+                                                                    <th>Prophet</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody id="forecastTableBody">
+                                                                <!-- Datos de pronóstico -->
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Pestaña 3: Comparación -->
+                        <div class="tab-pane fade" id="comparison" role="tabpanel">
+                            <div class="row">
+                                <div class="col-12">
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-success text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-trophy"></i> Comparación de Modelos
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="row mb-4">
+                                                <div class="col-md-6">
+                                                    <div id="metricsComparisonChart" style="height: 300px;"></div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <div id="bestModelCard" class="card best-model">
+                                                        <!-- Mejor modelo se cargará aquí -->
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            
+                                            <div class="table-responsive">
+                                                <table class="table table-hover model-comparison-table">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Modelo</th>
+                                                            <th>RMSE</th>
+                                                            <th>MAE</th>
+                                                            <th>MAPE</th>
+                                                            <th>R²</th>
+                                                            <th>Tiempo Entrenamiento</th>
+                                                            <th>Complejidad</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody id="modelComparisonBody">
+                                                        <!-- Comparación de modelos -->
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-chart-bar"></i> Métricas de Error
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="row">
+                                                <div class="col-md-6">
+                                                    <div id="errorDistributionChart" style="height: 300px;"></div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <div id="residualAnalysis">
+                                                        <!-- Análisis de residuos -->
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Pestaña 4: Modelos -->
+                        <div class="tab-pane fade" id="models" role="tabpanel">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-warning text-dark">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-clock"></i> Modelo Prophet
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="prophetDetails">
+                                                <!-- Detalles Prophet -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-success text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-brain"></i> Modelo LSTM
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="lstmDetails">
+                                                <!-- Detalles LSTM -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="col-md-6">
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-secondary text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-bullseye"></i> Modelo Naive
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="naiveDetails">
+                                                <!-- Detalles Naive -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="card">
+                                        <div class="card-header bg-info text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-cogs"></i> Importancia de Características
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div id="featureImportance">
+                                                <!-- Importancia de características -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Pestaña 6: Recomendaciones -->
+                        <div class="tab-pane fade" id="recommendations" role="tabpanel">
+                            <div class="row">
+                                <div class="col-12">
+                                    <div class="card mb-4">
+                                        <div class="card-header bg-dark text-white">
+                                            <h6 class="mb-0">
+                                                <i class="fas fa-lightbulb"></i> Recomendaciones de Trading
+                                            </h6>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="row" id="tradingRecommendations">
+                                                <!-- Recomendaciones se cargarán aquí -->
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <div class="card">
+                                                <div class="card-header">
+                                                    <h6 class="mb-0">
+                                                        <i class="fas fa-chart-network"></i> Señales Consolidadas
+                                                    </h6>
+                                                </div>
+                                                <div class="card-body">
+                                                    <div id="consolidatedSignals">
+                                                        <!-- Señales consolidadas -->
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <div class="card">
+                                                <div class="card-header">
+                                                    <h6 class="mb-0">
+                                                        <i class="fas fa-exclamation-triangle"></i> Advertencias y Riesgos
+                                                    </h6>
+                                                </div>
+                                                <div class="card-body" id="riskWarnings">
+                                                    <!-- Advertencias de riesgo -->
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+<script>
+// Variables globales
+let timeSeriesData = null;
+let currentAnalysis = null;
+let currentForecasts = {};
+let forecastDisplayMode = 'all';
+let ensembleForecast = null;
+
+// Configuración
+const MODEL_CONFIG = {
+    lstm: { color: '#198754', name: 'LSTM' },
+    prophet: { color: '#ffc107', name: 'Prophet' },
+    naive: { color: '#6c757d', name: 'Naive' },
+    ensemble: { color: '#6610f2', name: 'Ensamble' }
+};
+
+// Inicialización
+document.addEventListener('DOMContentLoaded', function() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const ticker = urlParams.get('ticker');
+    
+    if (ticker) {
+        document.getElementById('tickerInput').value = ticker.toUpperCase();
+    }
+    
+    document.querySelectorAll('button[data-bs-toggle=\"tab\"]').forEach(tab => {
+        tab.addEventListener('shown.bs.tab', (event) => {
+            handleTabShown(event.target.id);
+        });
+    });
+});
+
+// Función principal de análisis
+async function runTimeSeriesAnalysis() {
+    const ticker = document.getElementById('tickerInput').value.trim().toUpperCase();
+    const period = document.getElementById('periodSelect').value;
+    const steps = parseInt(document.getElementById('forecastSteps').value);
+    const targetColumn = document.getElementById('targetColumn').value;
+    
+    if (!ticker) {
+        alert('Por favor ingresa un símbolo');
+        return;
+    }
+    
+    // Obtener modelos seleccionados
+    const selectedModels = [];
+    if (document.getElementById('useProphet').checked) selectedModels.push('prophet');
+    if (document.getElementById('useLstm').checked) selectedModels.push('lstm');
+    if (document.getElementById('useNaive').checked) selectedModels.push('naive');
+    
+    if (selectedModels.length === 0) {
+        alert('Selecciona al menos un modelo');
+        return;
+    }
+    
+    
+    // Mostrar loading
+    showLoading(true);
+    updateProgress('Obteniendo datos históricos...', 10);
+    
+    try {
+        // 1. Obtener datos históricos
+        const stockData = await fetchStockData(ticker, period);
+        updateProgress('Analizando serie temporal...', 30);
+        
+        // 2. Ejecutar análisis predictivo completo
+        const analysis = await runForecastAnalysis(
+            ticker, stockData, targetColumn, steps, selectedModels, false
+        );
+        
+        // 3. Procesar resultados
+        currentAnalysis = analysis;
+        displayAnalysisResults(analysis);
+        updateProgress('Análisis completado', 100);
+        
+        // 4. Ocultar loading y mostrar resultados
+        setTimeout(() => {
+            showLoading(false);
+            document.getElementById('analysisContent').classList.remove('d-none');
+            
+            // Activar primera pestaña
+            const firstTab = new bootstrap.Tab(document.querySelector('#overview-tab'));
+            firstTab.show();
+        }, 500);
+        
+    } catch (error) {
+        showLoading(false);
+        alert(`Error en análisis: ${error.message}`);
+        console.error(error);
+    }
+}
+
+// Obtener datos históricos
+async function fetchStockData(ticker, period) {
+    const normalizedTicker = encodeURIComponent(ticker.trim());
+    const response = await fetch(`/api/stock/${normalizedTicker}?period=${period}&interval=1d`);
+    if (!response.ok) {
+        throw new Error(`Error obteniendo datos: ${response.status}`);
+    }
+    const data = await response.json();
+    return data.data;
+}
+
+// Ejecutar análisis predictivo
+async function runForecastAnalysis(ticker, stockData, targetColumn, steps, models) {
+    updateProgress('Configurando modelos...', 40);
+    
+    const requestData = {
+        ticker: ticker,
+        data: stockData,
+        target_column: targetColumn,
+        steps: steps,
+        models: models,
+        include_monte_carlo: false
+    };
+    
+    const response = await fetch('/api/time-series/forecast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestData)
+    });
+    
+    if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Error en análisis predictivo');
+    }
+    
+    updateProgress('Generando pronósticos...', 70);
+    return await response.json();
+}
+
+// Mostrar/ocultar loading
+function showLoading(show) {
+    const loadingDiv = document.getElementById('loadingIndicator');
+    const contentDiv = document.getElementById('analysisContent');
+    
+    if (show) {
+        loadingDiv.classList.remove('d-none');
+        contentDiv.classList.add('d-none');
+    } else {
+        loadingDiv.classList.add('d-none');
+    }
+}
+
+// Actualizar barra de progreso
+function updateProgress(text, percentage) {
+    document.getElementById('progressText').textContent = text;
+    document.getElementById('progressBar').style.width = `${percentage}%`;
+}
+
+// ============================================================================
+// 1. MOSTRAR RESULTADOS DEL ANÁLISIS
+// ============================================================================
+function displayAnalysisResults(analysis) {
+    if (!analysis) return;
+    
+    // 1. Mostrar resumen (pestaña 1)
+    updateOverviewTab(analysis);
+    
+    // 2. Mostrar pronósticos (pestaña 2)
+    updateForecastsTab(analysis);
+    
+    // 3. Mostrar comparación (pestaña 3)
+    updateComparisonTab(analysis);
+    
+    // 4. Mostrar modelos (pestaña 4)
+    updateModelsTab(analysis);
+    
+    // 5. Mostrar recomendaciones (pestaña 5)
+    updateRecommendationsTab(analysis);
+}
+
+// ============================================================================
+// 2. ACTUALIZAR PESTAÑA DE RESUMEN
+// ============================================================================
+function updateOverviewTab(analysis) {
+    const exploratory = analysis.exploratory_analysis || {};
+    const forecasts = analysis.forecasts || {};
+    
+    // Gráfico histórico
+    renderHistoricalChart(analysis.historical_data, analysis.target_column);
+    
+    // Métricas exploratorias
+    updateExploratoryMetrics(exploratory);
+    
+    // Resumen predictivo
+    updatePredictiveSummary(forecasts, exploratory);
+    
+    // Información de características
+    updateFeaturesInfo(analysis.features_summary);
+}
+
+function renderHistoricalChart(historicalData, targetColumn = 'Close') {
+    const records = Array.isArray(historicalData) ? historicalData : [];
+    const dates = [];
+    const values = [];
+    
+    records.forEach(row => {
+        const rawDate = row?.Date || row?.date || row?.index;
+        const numericValue = safeNumber(
+            row?.[targetColumn] ?? row?.Close ?? row?.close ?? null
+        );
+        if (!rawDate || numericValue === null) return;
+        const dateObj = new Date(rawDate);
+        if (!Number.isNaN(dateObj.getTime())) {
+            dates.push(dateObj);
+            values.push(numericValue);
+        }
+    });
+    
+    const trace = {
+        x: dates,
+        y: values,
+        type: 'scatter',
+        mode: 'lines',
+        name: 'Precio Histórico',
+        line: { color: '#0d6efd', width: 2 }
+    };
+    
+    const layout = {
+        title: 'Serie Temporal Histórica',
+        xaxis: { title: 'Fecha' },
+        yaxis: { title: 'Precio ($)' },
+        showlegend: true,
+        annotations: []
+    };
+    
+    if (dates.length === 0) {
+        layout.annotations.push({
+            text: 'Sin datos históricos disponibles',
+            xref: 'paper',
+            yref: 'paper',
+            x: 0.5,
+            y: 0.5,
+            showarrow: false,
+            font: { color: '#6c757d' }
+        });
+    }
+    
+    Plotly.newPlot('historicalChart', [trace], layout);
+    requestChartResize('historicalChart');
+}
+
+function updateExploratoryMetrics(exploratory) {
+    const metricsHtml = `
+        <div class="col-md-3 text-center">
+            <div class="card">
+                <div class="card-body">
+                    <small class="text-muted">Estacionariedad</small><br>
+                    <h4 class="mt-1 ${exploratory.adf_test?.is_stationary ? 'text-success' : 'text-danger'}">
+                        ${exploratory.adf_test?.is_stationary ? 'Sí' : 'No'}
+                    </h4>
+                    <small>p-value: ${exploratory.adf_test?.p_value?.toFixed(4) || 'N/A'}</small>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3 text-center">
+            <div class="card">
+                <div class="card-body">
+                    <small class="text-muted">Volatilidad Anual</small><br>
+                    <h4 class="mt-1 ${(exploratory.volatility?.current || 0) > 0.3 ? 'text-warning' : 'text-success'}">
+                        ${((exploratory.volatility?.current || 0) * 100).toFixed(1)}%
+                    </h4>
+                    <small>Promedio: ${((exploratory.volatility?.mean || 0) * 100).toFixed(1)}%</small>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3 text-center">
+            <div class="card">
+                <div class="card-body">
+                    <small class="text-muted">Retorno Promedio</small><br>
+                    <h4 class="mt-1 ${(exploratory.return_mean || 0) > 0 ? 'text-success' : 'text-danger'}">
+                        ${((exploratory.return_mean || 0) * 100).toFixed(2)}%
+                    </h4>
+                    <small>Sharpe: ${exploratory.sharpe_ratio?.toFixed(2) || 'N/A'}</small>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3 text-center">
+            <div class="card">
+                <div class="card-body">
+                    <small class="text-muted">Autocorrelación</small><br>
+                    <h4 class="mt-1 ${Math.abs(exploratory.autocorrelation?.lag_1 || 0) > 0.3 ? 'text-info' : 'text-secondary'}">
+                        ${(exploratory.autocorrelation?.lag_1 || 0).toFixed(2)}
+                    </h4>
+                    <small>Lag 1</small>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('exploratoryMetrics').innerHTML = metricsHtml;
+}
+
+function updatePredictiveSummary(forecasts, exploratory) {
+    const currentPrice = getCurrentPrice() || exploratory.mean || 0;
+    let summaryHtml = '';
+    
+    // Calcular consenso de pronósticos
+    const modelForecasts = [];
+    for (const [model, data] of Object.entries(forecasts)) {
+        if (!data.predictions || !data.predictions.values || data.predictions.values.length === 0) continue;
+        const values = data.predictions.values
+            .map(value => safeNumber(value))
+            .filter(value => value !== null);
+        if (values.length === 0) continue;
+        const subset = values.slice(0, Math.min(5, values.length));
+        const avgForecast = subset.reduce((sum, value) => sum + value, 0) / subset.length;
+        const change = currentPrice > 0 ? ((avgForecast - currentPrice) / currentPrice * 100) : 0;
+        modelForecasts.push({
+            model: model,
+            forecast: avgForecast,
+            change
+        });
+    }
+    
+    if (modelForecasts.length > 0) {
+        const avgChange = modelForecasts.reduce((sum, m) => sum + m.change, 0) / modelForecasts.length;
+        const bullishCount = modelForecasts.filter(m => m.change > 0).length;
+        const bearishCount = modelForecasts.filter(m => m.change < 0).length;
+        
+        summaryHtml = `
+            <div class="text-center mb-3">
+                <h3 class="${avgChange > 0 ? 'text-success' : 'text-danger'}">
+                    ${avgChange > 0 ? '↗' : '↘'} ${avgChange.toFixed(1)}%
+                </h3>
+                <small>Cambio promedio esperado (5 días)</small>
+            </div>
+            
+            <div class="mb-3">
+                <small>Consenso de Modelos:</small>
+                <div class="progress" style="height: 20px;">
+                    <div class="progress-bar bg-success" style="width: ${(bullishCount / modelForecasts.length * 100)}%">
+                        ${bullishCount} Alcistas
+                    </div>
+                    <div class="progress-bar bg-danger" style="width: ${(bearishCount / modelForecasts.length * 100)}%">
+                        ${bearishCount} Bajistas
+                    </div>
+                </div>
+            </div>
+            
+            <div class="small">
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Mejor Modelo:</span>
+                    <span class="text-success">${currentAnalysis?.models_comparison?.best_model || 'N/A'}</span>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>RMSE Mejor Modelo:</span>
+                    <span>${currentAnalysis?.models_comparison?.best_rmse?.toFixed(4) || 'N/A'}</span>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span>Modelos Disponibles:</span>
+                    <span>${modelForecasts.length}</span>
+                </div>
+            </div>
+        `;
+    } else {
+        summaryHtml = '<div class="alert alert-warning">No hay pronósticos disponibles</div>';
+    }
+    
+    document.getElementById('predictiveSummary').innerHTML = summaryHtml;
+}
+
+function updateFeaturesInfo(featuresSummary) {
+    if (!featuresSummary) return;
+    
+    const html = `
+        <p><strong>Total de características:</strong> ${featuresSummary.total_features || 0}</p>
+        <p><strong>Muestras disponibles:</strong> ${featuresSummary.sample_size || 0}</p>
+        <p class="small text-muted">
+            Incluye: lags, medias móviles, volatilidad, indicadores técnicos
+        </p>
+    `;
+    
+    document.getElementById('featuresInfo').innerHTML = html;
+}
+
+// ============================================================================
+// 3. ACTUALIZAR PESTAÑA DE PRONÓSTICOS
+// ============================================================================
+function updateForecastsTab(analysis) {
+    currentForecasts = analysis.forecasts || {};
+    forecastDisplayMode = 'all';
+    ensembleForecast = computeEnsembleForecast(currentForecasts);
+    renderForecastViews();
+}
+
+function renderForecastViews() {
+    updateForecastModeButtons();
+    const forecastsForDisplay = getForecastsForDisplay();
+    const comparisonData = currentAnalysis ? buildComparisonDataset(currentAnalysis) : {};
+    renderForecastChart(forecastsForDisplay);
+    updateIndividualForecasts(forecastsForDisplay, comparisonData);
+    updateNumericalForecasts(forecastsForDisplay);
+}
+
+function setForecastMode(mode) {
+    if (mode === 'ensemble' && !ensembleForecast) {
+        alert('No hay suficientes modelos para crear un ensamble.');
+        return;
+    }
+    forecastDisplayMode = mode;
+    renderForecastViews();
+}
+
+function getForecastsForDisplay() {
+    if (forecastDisplayMode === 'best') {
+        const bestKey = currentAnalysis?.models_comparison?.best_model;
+        if (bestKey && currentForecasts[bestKey]) {
+            return { [bestKey]: currentForecasts[bestKey] };
+        }
+        return {};
+    }
+    if (forecastDisplayMode === 'ensemble') {
+        return ensembleForecast ? { ensemble: ensembleForecast } : {};
+    }
+    return currentForecasts;
+}
+
+function computeEnsembleForecast(forecasts) {
+    const aggregated = {};
+    const counts = {};
+    const includedModels = [];
+    
+    Object.entries(forecasts || {}).forEach(([model, data]) => {
+        if (model.includes('error') || !data?.predictions?.dates) return;
+        includedModels.push(model);
+        data.predictions.dates.forEach((date, idx) => {
+            const value = safeNumber(data.predictions.values?.[idx]);
+            if (value === null) return;
+            aggregated[date] = (aggregated[date] || 0) + value;
+            counts[date] = (counts[date] || 0) + 1;
+        });
+    });
+    
+    const dates = Object.keys(aggregated);
+    if (dates.length === 0) return null;
+    
+    dates.sort(sortForecastDates);
+    const values = dates.map(date => aggregated[date] / counts[date]);
+    
+    return {
+        model_name: 'ensemble',
+        predictions: { dates, values },
+        metrics: {},
+        parameters: { models: includedModels }
+    };
+}
+
+function updateForecastModeButtons() {
+    const buttons = {
+        all: document.getElementById('forecastModeAll'),
+        best: document.getElementById('forecastModeBest'),
+        ensemble: document.getElementById('forecastModeEnsemble')
+    };
+    Object.entries(buttons).forEach(([mode, button]) => {
+        if (!button) return;
+        if (mode === forecastDisplayMode) {
+            button.classList.add('active');
+        } else {
+            button.classList.remove('active');
+        }
+    });
+}
+
+function safeNumber(value) {
+    if (value === null || value === undefined) return null;
+    const num = Number(value);
+    return Number.isFinite(num) ? num : null;
+}
+
+function withAlpha(color, alpha = 0.1) {
+    if (!color) return `rgba(0, 0, 0, ${alpha})`;
+    if (color.startsWith('#')) {
+        let hex = color.slice(1);
+        if (hex.length === 3) {
+            hex = hex.split('').map(ch => ch + ch).join('');
+        }
+        const bigint = parseInt(hex, 16);
+        const r = (bigint >> 16) & 255;
+        const g = (bigint >> 8) & 255;
+        const b = bigint & 255;
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+    if (color.startsWith('rgb')) {
+        return color.replace('rgb', 'rgba').replace(')', `, ${alpha})`);
+    }
+    return color;
+}
+
+function buildPredictionMap(predictions) {
+    const map = {};
+    if (!predictions?.dates || !predictions?.values) {
+        return map;
+    }
+    predictions.dates.forEach((date, idx) => {
+        const value = safeNumber(predictions.values[idx]);
+        if (value === null) return;
+        map[date] = value;
+    });
+    return map;
+}
+
+function formatDateLabel(value) {
+    if (value === null || value === undefined) return '-';
+    if (typeof value === 'string' && /^\d+$/.test(value)) {
+        return `Día ${parseInt(value, 10) + 1}`;
+    }
+    const dateObj = new Date(value);
+    if (!Number.isNaN(dateObj.getTime())) {
+        return dateObj.toLocaleDateString();
+    }
+    return value;
+}
+
+function sortForecastDates(a, b) {
+    const dateA = Date.parse(a);
+    const dateB = Date.parse(b);
+    if (!Number.isNaN(dateA) && !Number.isNaN(dateB)) {
+        return dateA - dateB;
+    }
+    const numA = Number(a);
+    const numB = Number(b);
+    if (!Number.isNaN(numA) && !Number.isNaN(numB)) {
+        return numA - numB;
+    }
+    return String(a).localeCompare(String(b));
+}
+
+function getCurrentPrice() {
+    const historical = currentAnalysis?.historical_data || [];
+    if (historical.length === 0) return 0;
+    const targetColumn = currentAnalysis?.target_column || 'Close';
+    const lastRecord = historical[historical.length - 1];
+    return safeNumber(
+        lastRecord?.[targetColumn] ?? lastRecord?.Close ?? lastRecord?.close ?? null
+    ) || 0;
+}
+
+function renderForecastChart(forecasts) {
+    const traces = [];
+    const colors = {
+        lstm: '#198754',
+        prophet: '#ffc107',
+        naive: '#6c757d',
+        ensemble: '#6610f2'
+    };
+    
+    // Traza histórica real
+    const historical = currentAnalysis?.historical_data || [];
+    if (historical.length > 0) {
+        const targetColumn = currentAnalysis?.target_column || 'Close';
+        const histDates = [];
+        const histValues = [];
+        
+        historical.forEach(row => {
+            const rawDate = row?.Date || row?.date || row?.index;
+            const value = safeNumber(row?.[targetColumn] ?? row?.Close ?? row?.close ?? null);
+            if (!rawDate || value === null) return;
+            const dateObj = new Date(rawDate);
+            if (Number.isNaN(dateObj.getTime())) return;
+            histDates.push(dateObj);
+            histValues.push(value);
+        });
+        
+        if (histDates.length > 0) {
+            traces.push({
+                x: histDates,
+                y: histValues,
+                type: 'scatter',
+                mode: 'lines',
+                name: 'Histórico',
+                line: { color: '#6c757d', width: 2 }
+            });
+        }
+    }
+    
+    // Trazas de pronóstico
+    for (const [model, data] of Object.entries(forecasts || {})) {
+        if (model.includes('error') || !data?.predictions) continue;
+        const predictionValues = (data.predictions.values || []).map(value => safeNumber(value));
+        const predictionDates = data.predictions.dates || [];
+        if (predictionValues.length === 0 || predictionDates.length === 0) continue;
+        
+        const color = colors[model] || MODEL_CONFIG[model]?.color || '#888';
+        const displayName = MODEL_CONFIG[model]?.name || model;
+        
+        traces.push({
+            x: predictionDates,
+            y: predictionValues,
+            type: 'scatter',
+            mode: 'lines',
+            name: displayName,
+            line: { color: color, width: 2, dash: 'dash' }
+        });
+        
+        // Intervalos de confianza si existen
+        if (data.confidence_intervals) {
+            const lowerBounds = [];
+            const upperBounds = [];
+            
+            data.confidence_intervals.forEach(bounds => {
+                lowerBounds.push(bounds ? safeNumber(bounds[0]) : null);
+                upperBounds.push(bounds ? safeNumber(bounds[1]) : null);
+            });
+            
+            traces.push({
+                x: predictionDates,
+                y: lowerBounds,
+                type: 'scatter',
+                mode: 'lines',
+                name: `${displayName} - Límite Inferior`,
+                line: { color: color, width: 1, dash: 'dot' },
+                showlegend: false
+            });
+            
+            traces.push({
+                x: predictionDates,
+                y: upperBounds,
+                type: 'scatter',
+                mode: 'lines',
+                fill: 'tonexty',
+                fillcolor: withAlpha(color),
+                name: `${displayName} - Límite Superior`,
+                line: { color: color, width: 1, dash: 'dot' },
+                showlegend: false
+            });
+        }
+    }
+    
+    const layout = {
+        title: 'Pronósticos de Series Temporales',
+        xaxis: { title: 'Fecha' },
+        yaxis: { title: 'Precio ($)' },
+        hovermode: 'x unified',
+        showlegend: true,
+        legend: { x: 0, y: 1.1, orientation: 'h' },
+        annotations: []
+    };
+    
+    if (traces.length === 0) {
+        layout.annotations.push({
+            text: 'No hay pronósticos para mostrar con este filtro',
+            xref: 'paper',
+            yref: 'paper',
+            x: 0.5,
+            y: 0.5,
+            showarrow: false,
+            font: { color: '#6c757d' }
+        });
+    }
+    
+    Plotly.newPlot('forecastChart', traces, layout);
+    requestChartResize('forecastChart');
+}
+
+function updateIndividualForecasts(forecasts, comparison = {}) {
+    let html = '';
+    
+    for (const [model, data] of Object.entries(forecasts || {})) {
+        if (model.includes('error')) continue;
+        
+        const config = MODEL_CONFIG[model] || { color: '#888', name: model };
+        const predictions = (data.predictions?.values || [])
+            .map(value => safeNumber(value))
+            .filter(value => value !== null);
+        const metrics = {...(comparison[model]?.metrics || {})};
+        Object.entries(data.metrics || {}).forEach(([key, value]) => {
+            if (value !== null && value !== undefined) {
+                metrics[key] = value;
+            }
+        });
+        
+        if (predictions.length > 0) {
+            const subsetSize = Math.min(5, predictions.length);
+            const avgPrediction = predictions
+                .slice(0, subsetSize)
+                .reduce((sum, value) => sum + value, 0) / subsetSize;
+            const currentPrice = getCurrentPrice();
+            const change = currentPrice > 0 ? ((avgPrediction - currentPrice) / currentPrice * 100) : 0;
+            
+            html += `
+                <div class="card mb-3 model-card" style="border-left-color: ${config.color}">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <h6 class="mb-0">${config.name}</h6>
+                                <small class="text-muted">
+                                    Predicción: $${avgPrediction.toFixed(2)} 
+                                    <span class="${change > 0 ? 'text-success' : 'text-danger'}">
+                                        (${change > 0 ? '+' : ''}${change.toFixed(1)}%)
+                                    </span>
+                                </small>
+                            </div>
+                            <div class="text-end">
+                                <span class="badge ${change > 0 ? 'bg-success' : 'bg-danger'}">
+                                    ${change > 0 ? 'ALCISTA' : 'BAJISTA'}
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <div class="row mt-2">
+                            <div class="col-6">
+                                <small class="text-muted">RMSE:</small><br>
+                                <small>${metrics.rmse?.toFixed(4) || 'N/A'}</small>
+                            </div>
+                            <div class="col-6">
+                                <small class="text-muted">MAE:</small><br>
+                                <small>${metrics.mae?.toFixed(4) || 'N/A'}</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+    }
+    
+    document.getElementById('individualForecasts').innerHTML = html || 
+        '<div class="alert alert-info">No hay pronósticos individuales disponibles</div>';
+}
+
+function updateNumericalForecasts(forecasts) {
+    const headRow = document.getElementById('forecastTableHead');
+    const body = document.getElementById('forecastTableBody');
+    if (!headRow || !body) return;
+    
+    const models = Object.entries(forecasts || {})
+        .filter(([model, data]) => !model.includes('error') && data?.predictions?.dates);
+    
+    headRow.innerHTML = '<th>Fecha</th>' + models.map(
+        ([model]) => `<th>${MODEL_CONFIG[model]?.name || model}</th>`
+    ).join('');
+    
+    if (models.length === 0) {
+        body.innerHTML = '<tr><td colspan="4" class="text-center">No hay pronósticos disponibles</td></tr>';
+        return;
+    }
+    
+    const dateSet = new Set();
+    const seriesByModel = {};
+    
+    models.forEach(([model, data]) => {
+        const map = buildPredictionMap(data.predictions);
+        seriesByModel[model] = map;
+        Object.keys(map).forEach(date => dateSet.add(date));
+    });
+    
+    const orderedDates = Array.from(dateSet).sort(sortForecastDates);
+    const maxRows = 10;
+    const rowsToRender = orderedDates.slice(0, maxRows);
+    
+    if (rowsToRender.length === 0) {
+        body.innerHTML = `<tr><td colspan="${models.length + 1}" class="text-center">No hay datos disponibles</td></tr>`;
+        return;
+    }
+    
+    let tableHtml = '';
+    rowsToRender.forEach(date => {
+        const cells = models.map(([model]) => {
+            const value = seriesByModel[model][date];
+            return `<td>${value !== undefined ? `$${value.toFixed(2)}` : 'N/A'}</td>`;
+        }).join('');
+        tableHtml += `<tr><td>${formatDateLabel(date)}</td>${cells}</tr>`;
+    });
+    
+    body.innerHTML = tableHtml;
+}
+
+// ============================================================================
+// 4. ACTUALIZAR PESTAÑA DE COMPARACIÓN
+// ============================================================================
+function buildComparisonDataset(analysis) {
+    const comparison = {...(analysis.models_comparison || {})};
+    const forecasts = analysis.forecasts || {};
+    
+    Object.entries(forecasts).forEach(([model, data]) => {
+        if (model.includes('error')) return;
+        if (!comparison[model]) {
+            comparison[model] = { metrics: data.metrics || {} };
+        } else if (!comparison[model].metrics) {
+            comparison[model].metrics = data.metrics || {};
+        }
+    });
+    
+    return comparison;
+}
+
+function updateComparisonTab(analysis) {
+    const comparison = buildComparisonDataset(analysis);
+    
+    // Gráfico de comparación de métricas
+    renderMetricsComparison(comparison);
+    
+    // Tarjeta del mejor modelo
+    updateBestModelCard(comparison);
+    
+    // Tabla de comparación
+    updateModelComparisonTable(comparison);
+    
+    // Análisis de residuos
+    updateResidualAnalysis(comparison);
+}
+
+function renderMetricsComparison(comparison) {
+    const models = [];
+    const rmseValues = [];
+    const maeValues = [];
+    const colors = [];
+    const maeColors = [];
+    
+    for (const [model, data] of Object.entries(comparison)) {
+        if (model.includes('error') || model === 'best_model' || model === 'best_rmse' || 
+            model === 'test_size' || model === 'train_samples' || model === 'test_samples') {
+            continue;
+        }
+        
+        const metrics = data.metrics || {};
+        models.push(MODEL_CONFIG[model]?.name || model);
+        rmseValues.push(metrics.rmse || 0);
+        maeValues.push(metrics.mae || 0);
+        const baseColor = MODEL_CONFIG[model]?.color || '#888';
+        colors.push(baseColor);
+        maeColors.push(withAlpha(baseColor, 0.6));
+    }
+    
+    const trace1 = {
+        x: models,
+        y: rmseValues,
+        type: 'bar',
+        name: 'RMSE',
+        marker: { color: colors }
+    };
+    
+    const trace2 = {
+        x: models,
+        y: maeValues,
+        type: 'bar',
+        name: 'MAE',
+        marker: { color: maeColors }
+    };
+    
+    const layout = {
+        title: 'Comparación de Métricas de Error',
+        barmode: 'group',
+        xaxis: { title: 'Modelo' },
+        yaxis: { title: 'Error' },
+        showlegend: true
+    };
+    
+    Plotly.newPlot('metricsComparisonChart', [trace1, trace2], layout);
+}
+
+function updateBestModelCard(comparison) {
+    const bestModel = comparison.best_model;
+    const bestRmse = comparison.best_rmse;
+    
+    let html = '';
+    
+    if (bestModel && bestRmse) {
+        const config = MODEL_CONFIG[bestModel] || { color: '#198754', name: bestModel };
+        
+        html = `
+            <div class="text-center">
+                <div class="mb-3">
+                    <i class="fas fa-trophy fa-3x text-warning"></i>
+                </div>
+                <h4 class="text-success">${config.name}</h4>
+                <p class="mb-2">Mejor modelo según backtesting</p>
+                <div class="mb-3">
+                    <span class="badge bg-success">RMSE: ${bestRmse.toFixed(4)}</span>
+                </div>
+                <small class="text-muted">
+                    Basado en ${comparison.test_samples || 0} muestras de test
+                </small>
+            </div>
+        `;
+    } else {
+        html = '<div class="alert alert-info">No hay datos de comparación disponibles</div>';
+    }
+    
+    document.getElementById('bestModelCard').innerHTML = html;
+}
+
+function updateModelComparisonTable(comparison) {
+    let tableHtml = '';
+    
+    for (const [model, data] of Object.entries(comparison)) {
+        if (model.includes('error') || model === 'best_model' || model === 'best_rmse' || 
+            model === 'test_size' || model === 'train_samples' || model === 'test_samples') {
+            continue;
+        }
+        
+        const metrics = data.metrics || {};
+        const config = MODEL_CONFIG[model] || { name: model };
+        
+        tableHtml += `
+            <tr>
+                <td><strong>${config.name}</strong></td>
+                <td>${metrics.rmse?.toFixed(4) || 'N/A'}</td>
+                <td>${metrics.mae?.toFixed(4) || 'N/A'}</td>
+                <td>${metrics.mape ? metrics.mape.toFixed(2) + '%' : 'N/A'}</td>
+                <td>${metrics.r2?.toFixed(4) || 'N/A'}</td>
+                <td>~${model === 'lstm' ? '30s' : model === 'prophet' ? '10s' : '2s'}</td>
+                <td>${model === 'lstm' ? 'Alta' : model === 'prophet' ? 'Media' : 'Baja'}</td>
+            </tr>
+        `;
+    }
+    
+    document.getElementById('modelComparisonBody').innerHTML = tableHtml || 
+        '<tr><td colspan="7" class="text-center">No hay datos de comparación</td></tr>';
+}
+
+function updateResidualAnalysis(comparison) {
+    let html = `
+        <h6>Análisis de Residuos</h6>
+        <p class="small">
+            Los residuos deben ser aleatorios y normalmente distribuidos para un buen modelo.
+        </p>
+    `;
+    
+    // Aquí podríamos agregar gráficos de residuos
+    // Por ahora, mostramos información básica
+    
+    document.getElementById('residualAnalysis').innerHTML = html;
+}
+
+// ============================================================================
+// 5. ACTUALIZAR PESTAÑA DE MODELOS
+// ============================================================================
+function updateModelsTab(analysis) {
+    const forecasts = analysis.forecasts || {};
+    
+    updateLstmDetails(forecasts.lstm);
+    updateProphetDetails(forecasts.prophet);
+    
+    const comparison = buildComparisonDataset(analysis);
+    updateNaiveDetails(forecasts.naive, comparison.naive?.metrics);
+    
+    updateFeatureImportance(analysis);
+}
+
+function updateNaiveDetails(naiveData, comparisonMetrics) {
+    let html = '';
+    
+    if (naiveData && !naiveData.error) {
+        const params = naiveData.parameters || {};
+        const method = params.method || 'last';
+        const methodDescriptions = {
+            last: 'Extiende el último precio observado hacia el futuro.',
+            mean: 'Utiliza el promedio histórico como proyección constante.',
+            drift: 'Proyecta la tendencia lineal observada en el histórico.',
+            seasonal: 'Replica el patrón reciente para capturar estacionalidad.'
+        };
+        
+        html = `
+            <div class="mb-3">
+                <h6>Metodología</h6>
+                <p class="small text-muted">
+                    ${methodDescriptions[method] || 'Pronóstico básico para comparación.'}
+                </p>
+            </div>
+            
+            <div class="mb-3">
+                <h6>Parámetros del Modelo</h6>
+                <div class="row">
+                    <div class="col-6">
+                        <small class="text-muted">Estrategia:</small><br>
+                        <strong>${method.toUpperCase()}</strong>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mb-3">
+                <h6>Métricas Basadas en Backtesting</h6>
+                <div class="row">
+                    <div class="col-4">
+                        <small class="text-muted">RMSE:</small><br>
+                        <strong>${(naiveData.metrics?.rmse ?? comparisonMetrics?.rmse)?.toFixed(4) || 'N/A'}</strong>
+                    </div>
+                    <div class="col-4">
+                        <small class="text-muted">MAE:</small><br>
+                        <strong>${(naiveData.metrics?.mae ?? comparisonMetrics?.mae)?.toFixed(4) || 'N/A'}</strong>
+                    </div>
+                    <div class="col-4">
+                        <small class="text-muted">R²:</small><br>
+                        <strong>${(naiveData.metrics?.r2 ?? comparisonMetrics?.r2)?.toFixed(4) || 'N/A'}</strong>
+                    </div>
+                </div>
+            </div>
+            
+            <div>
+                <h6>Interpretación</h6>
+                <p class="small text-muted">
+                    Sirve como línea base para evaluar el valor agregado de los modelos avanzados.
+                </p>
+            </div>
+        `;
+    } else {
+        html = '<div class="alert alert-info">Modelo Naive no disponible</div>';
+    }
+    
+    document.getElementById('naiveDetails').innerHTML = html;
+}
+
+function updateLstmDetails(lstmData) {
+    let html = '';
+    
+    if (lstmData && !lstmData.error) {
+        const params = lstmData.parameters || {};
+        const featureImportance = lstmData.feature_importance || {};
+        
+        html = `
+            <div class="mb-3">
+                <h6>Arquitectura de la Red</h6>
+                <div class="row">
+                    <div class="col-6">
+                        <small class="text-muted">Capas LSTM:</small><br>
+                        <strong>${params.lstm_units?.join(' → ') || 'N/A'}</strong>
+                    </div>
+                    <div class="col-6">
+                        <small class="text-muted">Longitud Secuencia:</small><br>
+                        <strong>${params.sequence_length || 'N/A'}</strong>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mb-3">
+                <h6>Rendimiento en Test</h6>
+                <div class="row">
+                    <div class="col-4">
+                        <small class="text-muted">Pérdida:</small><br>
+                        <strong>${params.test_loss?.toFixed(4) || 'N/A'}</strong>
+                    </div>
+                    <div class="col-4">
+                        <small class="text-muted">MAE:</small><br>
+                        <strong>${params.test_mae?.toFixed(4) || 'N/A'}</strong>
+                    </div>
+                    <div class="col-4">
+                        <small class="text-muted">MAPE:</small><br>
+                        <strong>${lstmData.metrics?.mape?.toFixed(2) || 'N/A'}%</strong>
+                    </div>
+                </div>
+            </div>
+            
+            <div>
+                <h6>Interpretación</h6>
+                <p class="small text-muted">
+                    LSTM captura dependencias temporales complejas. 
+                    Requiere más datos pero puede modelar patrones no lineales.
+                </p>
+            </div>
+        `;
+    } else {
+        html = '<div class="alert alert-warning">Modelo LSTM no disponible</div>';
+    }
+    
+    document.getElementById('lstmDetails').innerHTML = html;
+}
+
+function updateProphetDetails(prophetData) {
+    let html = '';
+    
+    if (prophetData && !prophetData.error) {
+        const params = prophetData.parameters || {};
+        
+        html = `
+            <div class="mb-3">
+                <h6>Configuración del Modelo</h6>
+                <div class="row">
+                    <div class="col-6">
+                        <small class="text-muted">Modo Estacionalidad:</small><br>
+                        <strong>${params.seasonality_mode || 'N/A'}</strong>
+                    </div>
+                    <div class="col-6">
+                        <small class="text-muted">Puntos de Cambio:</small><br>
+                        <strong>${params.n_changepoints || 'N/A'}</strong>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mb-3">
+                <h6>Componentes del Pronóstico</h6>
+                <div class="small">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span>Tendencia:</span>
+                        <span class="text-primary">${prophetData.feature_importance?.trend ? '40%' : 'N/A'}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span>Estacionalidad:</span>
+                        <span class="text-success">${prophetData.feature_importance?.seasonality ? '30%' : 'N/A'}</span>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span>Regresores:</span>
+                        <span class="text-warning">${prophetData.feature_importance?.regressors ? '20%' : 'N/A'}</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div>
+                <h6>Interpretación</h6>
+                <p class="small text-muted">
+                    Prophet modela tendencias, estacionalidad y días festivos. 
+                    Es robusto a datos faltantes y cambios de tendencia.
+                </p>
+            </div>
+        `;
+    } else {
+        html = '<div class="alert alert-warning">Modelo Prophet no disponible</div>';
+    }
+    
+    document.getElementById('prophetDetails').innerHTML = html;
+}
+
+function updateFeatureImportance(analysis) {
+    // Buscar importancia de características en cualquier modelo
+    let featureImportance = null;
+    
+    for (const [model, data] of Object.entries(analysis.forecasts || {})) {
+        if (data.feature_importance) {
+            featureImportance = data.feature_importance;
+            break;
+        }
+    }
+    
+    let html = '';
+    
+    if (featureImportance) {
+        html = `
+            <h6>Características Más Importantes</h6>
+            <p class="small text-muted">
+                Impacto relativo sobre las predicciones del modelo seleccionado. Valores positivos impulsan el precio, negativos lo presionan.
+            </p>
+        `;
+        
+        // Convertir a array y ordenar
+        const features = Object.entries(featureImportance)
+            .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+            .slice(0, 5);
+        
+        features.forEach(([feature, importance]) => {
+            const magnitude = Math.abs(importance);
+            const width = Math.min(100, magnitude * 120);
+            const color = importance > 0 ? 'bg-success' : 'bg-danger';
+            const label = feature.replace('feature_', 'Característica ');
+            const interpretation = importance > 0 ? 'Aporta presión alcista' : 'Aporta presión bajista';
+            
+            let confidence = 'Baja';
+            if (magnitude > 0.15) confidence = 'Alta';
+            else if (magnitude > 0.05) confidence = 'Media';
+            
+            html += `
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small>${label}</small>
+                        <span class="badge ${importance > 0 ? 'bg-success' : 'bg-danger'}">${interpretation}</span>
+                    </div>
+                    <div class="feature-importance-bar">
+                        <div class="${color}" style="width: ${width}%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between text-muted small">
+                        <span>Magnitud: ${importance.toFixed(4)}</span>
+                        <span>Confianza: ${confidence}</span>
+                    </div>
+                </div>
+            `;
+        });
+    } else {
+        html = '<div class="alert alert-info">Importancia de características no disponible</div>';
+    }
+    
+    document.getElementById('featureImportance').innerHTML = html;
+}
+
+// ============================================================================
+// 6. ACTUALIZAR PESTAÑA DE RECOMENDACIONES
+// ============================================================================
+function updateRecommendationsTab(analysis) {
+    const recommendations = analysis.recommendations || {};
+    
+    updateTradingRecommendations(recommendations);
+    updateConsolidatedSignals(recommendations);
+    updateRiskWarnings(recommendations);
+}
+
+function updateTradingRecommendations(recommendations) {
+    let html = '';
+    
+    const modelSelection = recommendations.model_selection || {};
+    const riskAssessment = recommendations.risk_assessment || {};
+    const tradingSignals = recommendations.trading_signals || {};
+    const generalAdvice = recommendations.general_advice || [];
+    
+    // Recomendación de modelo
+    if (modelSelection.best_model) {
+        html += `
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h6 class="card-title">
+                            <i class="fas fa-robot text-primary"></i> Modelo Recomendado
+                        </h6>
+                        <h3 class="text-success">${modelSelection.best_model.toUpperCase()}</h3>
+                        <p class="card-text">${modelSelection.reason || 'Menor error en backtesting'}</p>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+    
+    // Evaluación de riesgo
+    if (Object.keys(riskAssessment).length > 0) {
+        const firstModel = Object.keys(riskAssessment)[0];
+        const riskData = riskAssessment[firstModel];
+        
+        html += `
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h6 class="card-title">
+                            <i class="fas fa-shield-alt text-warning"></i> Evaluación de Riesgo
+                        </h6>
+                        <div class="row">
+                            <div class="col-6">
+                                <small>VaR 95%:</small><br>
+                                <strong>$${riskData.var_95?.toFixed(2) || 'N/A'}</strong>
+                            </div>
+                            <div class="col-6">
+                                <small>Prob. Positiva:</small><br>
+                                <strong>${(riskData.probability_positive * 100)?.toFixed(1) || 'N/A'}%</strong>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+    
+    // Señales de trading
+    const buySignals = Object.values(tradingSignals).filter(s => s === 'BUY').length;
+    const sellSignals = Object.values(tradingSignals).filter(s => s === 'SELL').length;
+    const holdSignals = Object.values(tradingSignals).filter(s => s === 'HOLD').length;
+    
+    let overallSignal = 'HOLD';
+    if (buySignals > sellSignals && buySignals > holdSignals) overallSignal = 'BUY';
+    if (sellSignals > buySignals && sellSignals > holdSignals) overallSignal = 'SELL';
+    
+    html += `
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h6 class="card-title">
+                        <i class="fas fa-bullhorn ${overallSignal === 'BUY' ? 'text-success' : 
+                                                      overallSignal === 'SELL' ? 'text-danger' : 'text-secondary'}"></i>
+                        Señal General
+                    </h6>
+                    <h2 class="${overallSignal === 'BUY' ? 'text-success' : 
+                                 overallSignal === 'SELL' ? 'text-danger' : 'text-secondary'}">
+                        ${overallSignal}
+                    </h2>
+                    <div class="small">
+                        <div>BUY: ${buySignals} modelos</div>
+                        <div>SELL: ${sellSignals} modelos</div>
+                        <div>HOLD: ${holdSignals} modelos</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+    
+    document.getElementById('tradingRecommendations').innerHTML = html;
+}
+
+function updateConsolidatedSignals(recommendations) {
+    const tradingSignals = recommendations.trading_signals || {};
+    
+    let html = '<div class="list-group">';
+    
+    for (const [model, signal] of Object.entries(tradingSignals)) {
+        const config = MODEL_CONFIG[model] || { name: model };
+        const signalClass = signal === 'BUY' ? 'list-group-item-success' : 
+                          signal === 'SELL' ? 'list-group-item-danger' : 'list-group-item-secondary';
+        
+        html += `
+            <div class="list-group-item ${signalClass}">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span>${config.name}</span>
+                    <span class="badge ${signal === 'BUY' ? 'bg-success' : 
+                                        signal === 'SELL' ? 'bg-danger' : 'bg-secondary'}">
+                        ${signal}
+                    </span>
+                </div>
+            </div>
+        `;
+    }
+    
+    html += '</div>';
+    
+    document.getElementById('consolidatedSignals').innerHTML = html;
+}
+
+function updateRiskWarnings(recommendations) {
+    const generalAdvice = recommendations.general_advice || [];
+    
+    let html = '';
+    
+    if (generalAdvice.length > 0) {
+        html = '<ul class="list-unstyled">';
+        generalAdvice.forEach(advice => {
+            html += `<li class="mb-2"><i class="fas fa-exclamation-triangle text-warning"></i> ${advice}</li>`;
+        });
+        html += '</ul>';
+    } else {
+        html = '<div class="alert alert-info">No hay advertencias específicas</div>';
+    }
+    
+    // Agregar advertencia general
+    html += `
+        <div class="alert alert-warning mt-3">
+            <i class="fas fa-exclamation-circle"></i>
+            <strong>Advertencia:</strong> Los pronósticos son estimaciones basadas en datos históricos.
+            No constituyen asesoramiento financiero. El rendimiento pasado no garantiza resultados futuros.
+        </div>
+    `;
+    
+    document.getElementById('riskWarnings').innerHTML = html;
+}
+
+// ============================================================================
+// 7. FUNCIONES AUXILIARES DE VISUALIZACIÓN
+// ============================================================================
+function showAllForecasts() {
+    setForecastMode('all');
+}
+
+function showBestForecast() {
+    setForecastMode('best');
+}
+
+function showEnsembleForecast() {
+    setForecastMode('ensemble');
+}
+
+// Exportar resultados
+function exportResults() {
+    if (!currentAnalysis) {
+        alert('No hay resultados para exportar');
+        return;
+    }
+    
+    const dataStr = JSON.stringify(currentAnalysis, null, 2);
+    const dataUri = 'data:application/json;charset=utf-8,'+ encodeURIComponent(dataStr);
+    const exportFileDefaultName = `series_temporales_${document.getElementById('tickerInput').value}_${new Date().toISOString().split('T')[0]}.json`;
+    
+    const linkElement = document.createElement('a');
+    linkElement.setAttribute('href', dataUri);
+    linkElement.setAttribute('download', exportFileDefaultName);
+    linkElement.click();
+}
+
+function requestChartResize(chartId) {
+    setTimeout(() => {
+        const chartElement = document.getElementById(chartId);
+        if (chartElement) {
+            try {
+                Plotly.Plots.resize(chartElement);
+            } catch (error) {
+                console.warn(`No se pudo redimensionar ${chartId}`, error);
+            }
+        }
+    }, 150);
+}
+
+function handleTabShown(tabId) {
+    switch (tabId) {
+        case 'forecasts-tab':
+            requestChartResize('forecastChart');
+            break;
+        case 'overview-tab':
+            requestChartResize('historicalChart');
+            break;
+        case 'comparison-tab':
+            requestChartResize('metricsComparisonChart');
+            requestChartResize('errorDistributionChart');
+            break;
+        default:
+            break;
+    }
+}
+</script>
+{% endblock %}

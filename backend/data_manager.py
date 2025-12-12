@@ -231,12 +231,15 @@ class DataManager:
         
         # Returns simples
         df['Returns'] = df['Close'].pct_change()
+        df['Returns'] = df['Returns'].replace([np.inf, -np.inf], np.nan).fillna(0)
         
         # Returns logarítmicos
         df['Log_Returns'] = np.log(df['Close'] / df['Close'].shift(1))
+        df['Log_Returns'] = df['Log_Returns'].replace([np.inf, -np.inf], np.nan).fillna(0)
         
         # Volatilidad (rolling 20 días)
         df['Volatility_20d'] = df['Returns'].rolling(window=20).std() * np.sqrt(252)
+        df['Volatility_20d'] = df['Volatility_20d'].replace([np.inf, -np.inf], np.nan)
         
         # Volumen promedio (rolling 20 días)
         df['Volume_MA_20d'] = df['Volume'].rolling(window=20).mean()

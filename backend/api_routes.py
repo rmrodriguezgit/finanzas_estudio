@@ -27,6 +27,11 @@ def sanitize_for_json(value):
     if is_dataclass(value):
         value = asdict(value)
     
+    if isinstance(value, float):
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return value
+    
     if isinstance(value, dict):
         return {k: sanitize_for_json(v) for k, v in value.items()}
     
@@ -98,6 +103,30 @@ def get_stock_data(ticker):
             csv_data = df.to_csv()
             return csv_data, 200, {'Content-Type': 'text/csv'}
         
+        safe_df = df.replace([np.inf, -np.inf], np.nan).fillna(0)
+        reset_df = safe_df.reset_index()
+        if 'Date' in reset_df.columns:
+            reset_df['Date'] = reset_df['Date'].apply(
+                lambda x: x.isoformat() if hasattr(x, 'isoformat') else x
+            )
+        
+        def clean_value(val):
+            if isinstance(val, float):
+                if math.isnan(val) or math.isinf(val):
+                    return None
+                return val
+            if isinstance(val, (np.floating, np.integer)):
+                val = float(val)
+                if math.isnan(val) or math.isinf(val):
+                    return None
+                return val
+            return val
+        
+        records = []
+        for row in reset_df.to_dict(orient='records'):
+            cleaned = {k: clean_value(v) for k, v in row.items()}
+            records.append(cleaned)
+        
         # Formato JSON por defecto
         result = {
             'ticker': ticker.upper(),
@@ -108,10 +137,10 @@ def get_stock_data(ticker):
             'end_date': df.index[-1].isoformat(),
             'data_source': df.attrs.get('source', 'unknown'),
             'columns': list(df.columns),
-            'data': json.loads(df.reset_index().to_json(orient='records', date_format='iso'))
+            'data': records
         }
         
-        return jsonify(result)
+        return jsonify(sanitize_for_json(result))
         
     except ValueError as e:
         return jsonify({'error': str(e)}), 400

@@ -140,6 +140,20 @@ def register_routes(app):
     def candle_patterns_page():
         """Página de patrones de velas (detalle Unidad 4)."""
         return render_template('candle_patterns.html')
+    
+    """
+    Agregar en la función register_routes del app.py existente
+    """
+
+    @app.route('/time-series')
+    def time_series_page():
+        """Página de series temporales (Unidad 6)."""
+        return render_template('time_series.html')
+
+    @app.route('/arima-analysis')
+    def arima_analysis_page():
+        """Página de análisis ARIMA detallado."""
+        return render_template('arima_details.html')
 
 def register_error_handlers(app):
     """
@@ -212,6 +226,10 @@ if __name__ == '__main__':
     # En la sección de ENDPOINTS DISPONIBLES, agregar:
     print(f"  • Análisis Técnico:    http://{host}:{port}/technical-analysis")
     print(f"  • API Análisis Técnico: http://{host}:{port}/api/technical/analyze")
+    # En la sección de ENDPOINTS DISPONIBLES, agregar:
+    print(f"  • Series Temporales:    http://{host}:{port}/time-series")
+    print(f"  • API Series Temporales: http://{host}:{port}/api/time-series/forecast")
+    print(f"  • API Monte Carlo:       http://{host}:{port}/api/time-series/monte-carlo")
     print("\n⚡ Comandos útiles:")
     print("  • pip install -r requirements.txt  # Instalar dependencias")
     print("  • python app.py                     # Iniciar servidor")

@@ -22,15 +22,18 @@ ipykernel==6.29.5
 python-dateutil==2.9.0.post0
 pytz==2024.2
 
-# Agregar estas dependencias a requirements.txt
-
 # Análisis técnico
-ta-lib==0.4.26  # Si está disponible, si no:
-# Para sistemas sin TA-Lib, podemos usar:
-# pip install TA-Lib  # Instalación manual requerida
-# Alternativa si TA-Lib no está disponible:
-# mplfinance==0.12.9b7  # Para gráficos de velas
+ta-lib==0.4.26  # Requiere instalación nativa previa
 
-# Otras utilidades
-scipy==1.11.3
+# Series temporales y predicción avanzada
 statsmodels==0.14.0
+pmdarima==2.0.3
+prophet==1.1.4
+
+# Aprendizaje automático / profundo
+scikit-learn==1.3.0
+tensorflow==2.13.0  # o tensorflow-cpu para sistemas sin GPU
+
+# Optimización y utilidades
+scipy==1.11.3
+joblib==1.3.2

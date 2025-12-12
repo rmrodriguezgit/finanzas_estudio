@@ -32,15 +32,30 @@ except ImportError:
 try:
     from sklearn.preprocessing import MinMaxScaler
     from sklearn.metrics import mean_squared_error, mean_absolute_error
-    from tensorflow.keras.models import Sequential, load_model
-    from tensorflow.keras.layers import LSTM, Dense, Dropout
-    from tensorflow.keras.callbacks import EarlyStopping, ModelCheckpoint
-    from tensorflow.keras.optimizers import Adam
-    import tensorflow as tf
-    LSTM_AVAILABLE = True
+    SKLEARN_AVAILABLE = True
+except ImportError:
+    SKLEARN_AVAILABLE = False
+    print("⚠️ scikit-learn no disponible. Instala: pip install scikit-learn")
+    MinMaxScaler = None  # type: ignore
+    mean_squared_error = mean_absolute_error = None  # type: ignore
+
+try:
+    if SKLEARN_AVAILABLE:
+        from tensorflow.keras.models import Sequential, load_model
+        from tensorflow.keras.layers import LSTM, Dense, Dropout
+        from tensorflow.keras.callbacks import EarlyStopping, ModelCheckpoint
+        from tensorflow.keras.optimizers import Adam
+        import tensorflow as tf
+        LSTM_AVAILABLE = True
+    else:
+        raise ImportError("scikit-learn requerido para LSTM")
 except ImportError:
     LSTM_AVAILABLE = False
     print("⚠️ LSTM no disponible. Instala: pip install scikit-learn tensorflow")
+    Sequential = Any  # type: ignore
+    load_model = None  # type: ignore
+    LSTM = Dense = Dropout = EarlyStopping = ModelCheckpoint = Adam = None  # type: ignore
+    tf = None  # type: ignore
 
 
 @dataclass
@@ -71,24 +86,118 @@ class TimeSeriesAnalyzer:
     Analizador de series temporales para predicción financiera.
     Implementa todos los modelos de la Unidad 6.
     """
-    
-    def __init__(self, df: pd.DataFrame, target_column: str = 'Close'):
+    PROPHET_CACHE_LIMIT = 5
+    PROPHET_MODEL_CACHE: Dict[str, Any] = {}
+    PROPHET_CACHE_ORDER: List[str] = []
+
+    def __init__(self, df: pd.DataFrame, target_column: str = 'Close', cache_key: Optional[str] = None):
         """
         Inicializar con DataFrame de precios.
         
         Args:
             df: DataFrame con datos históricos
             target_column: Columna a predecir
+            cache_key: Identificador opcional para cachear modelos costosos
         """
         self.df = df.copy()
         self.target_column = target_column
         self.target_series = df[target_column].dropna()
+        self.lstm_feature_names: List[str] = []
+        self.cache_key = cache_key
         
-        # Normalizador para LSTM
-        self.scaler = MinMaxScaler(feature_range=(0, 1))
+        # Normalizador para LSTM (si está disponible)
+        self.scaler = MinMaxScaler(feature_range=(0, 1)) if SKLEARN_AVAILABLE and MinMaxScaler else None
         
         # Cache de modelos entrenados
         self.trained_models: Dict[str, Any] = {}
+
+    def _clean_number(self, value):
+        if value is None:
+            return None
+        if isinstance(value, (float, int, np.floating, np.integer)):
+            if isinstance(value, float) and (np.isnan(value) or np.isinf(value)):
+                return None
+            if isinstance(value, (np.floating, np.integer)):
+                value = float(value)
+            return value
+        return value
+
+    def _format_timestamp(self, value: Any) -> Optional[str]:
+        """
+        Convertir índices de tiempo a ISO, manejando zonas horarias y NaT.
+        """
+        if value is None:
+            return None
+        try:
+            if isinstance(value, pd.Timestamp):
+                ts = value
+            elif isinstance(value, (datetime, np.datetime64)):
+                ts = pd.Timestamp(value)
+            else:
+                return None
+            if pd.isna(ts):
+                return None
+            if ts.tzinfo is not None:
+                ts = ts.tz_convert(None)
+            return ts.isoformat()
+        except Exception:
+            return None
+
+    def _series_to_payload(self, series: Union[pd.Series, List, np.ndarray, None]):
+        if series is None:
+            return None
+        if isinstance(series, pd.Series):
+            dates = []
+            values = []
+            for idx, val in series.items():
+                formatted = self._format_timestamp(idx)
+                dates.append(formatted if formatted is not None else str(idx))
+                values.append(self._clean_number(val))
+            return {'dates': dates, 'values': values}
+        if isinstance(series, (list, np.ndarray)):
+            values = [self._clean_number(v) for v in list(series)]
+            return {'dates': [], 'values': values}
+        return series
+
+    def _confidence_to_list(self, ci: Optional[Union[pd.DataFrame, np.ndarray, List]]) -> Optional[List[List]]:
+        if ci is None:
+            return None
+        bounds = []
+        if isinstance(ci, pd.DataFrame):
+            array = ci.to_numpy()
+        else:
+            array = np.array(ci)
+        for row in array:
+            if row.ndim == 0:
+                bounds.append([self._clean_number(row.item()), self._clean_number(row.item())])
+            else:
+                lower = self._clean_number(row[0])
+                upper = self._clean_number(row[-1])
+                bounds.append([lower, upper])
+        return bounds
+
+    def _forecast_to_dict(self, forecast: ForecastResult) -> Dict:
+        return {
+            'model_name': forecast.model_name,
+            'predictions': self._series_to_payload(forecast.predictions),
+            'confidence_intervals': self._confidence_to_list(forecast.confidence_intervals),
+            'metrics': {k: self._clean_number(v) for k, v in (forecast.metrics or {}).items()} if forecast.metrics else {},
+            'parameters': forecast.parameters,
+            'feature_importance': forecast.feature_importance,
+            'residuals': self._series_to_payload(forecast.residuals)
+        }
+
+    def _cache_prophet_model(self, key: str, model: Any):
+        """Guardar modelo Prophet en caché limitada."""
+        cache = TimeSeriesAnalyzer.PROPHET_MODEL_CACHE
+        order = TimeSeriesAnalyzer.PROPHET_CACHE_ORDER
+        cache[key] = model
+        if key in order:
+            order.remove(key)
+        order.append(key)
+        while len(order) > TimeSeriesAnalyzer.PROPHET_CACHE_LIMIT:
+            oldest = order.pop(0)
+            cache.pop(oldest, None)
     
     # ============================================================================
     # 1. PREPROCESAMIENTO Y ANÁLISIS EXPLORATORIO
@@ -379,16 +488,64 @@ class TimeSeriesAnalyzer:
         if model is None:
             raise ValueError("Modelo ARIMA no disponible")
         
-        # Obtener parámetros del modelo
-        if hasattr(model, 'arparams'):
-            ar_params = model.arparams
-            ma_params = model.maparams
-            sigma2 = model.sigma2
-        else:
-            # Valores por defecto si no disponibles
-            ar_params = [0.5]
-            ma_params = [0.5]
-            sigma2 = self.target_series.var() * 0.01
+        # Obtener parámetros del modelo de manera robusta
+        def get_params(attr_name):
+            attr = getattr(model, attr_name, None)
+            if attr is None:
+                return None
+            if callable(attr):
+                try:
+                    return np.array(attr())
+                except Exception:
+                    return None
+            return np.array(attr)
+
+        def resolve_array(attr):
+            if attr is None:
+                return None
+            try:
+                values = attr() if callable(attr) else attr
+            except Exception:
+                return None
+            try:
+                array = np.asarray(values, dtype=float)
+            except Exception:
+                return None
+            array = array[np.isfinite(array)]
+            return array if array.size > 0 else None
+        
+        ar_params = get_params('arparams')
+        ma_params = get_params('maparams')
+        
+        if ar_params is None or len(ar_params) == 0:
+            ar_params = np.array([0.5])
+        if ma_params is None or len(ma_params) == 0:
+            ma_params = np.array([0.5])
+        
+        sigma2_attr = getattr(model, 'sigma2', None)
+        if sigma2_attr is None and hasattr(model, 'model_'):
+            sigma2_attr = getattr(model.model_, 'sigma2', None)
+        sigma2 = None
+        if sigma2_attr is not None:
+            if callable(sigma2_attr):
+                try:
+                    sigma2 = float(sigma2_attr())
+                except Exception:
+                    sigma2 = None
+            else:
+                try:
+                    sigma2 = float(sigma2_attr)
+                except (TypeError, ValueError):
+                    sigma2 = None
+        
+        if sigma2 is None or sigma2 <= 0:
+            resid = resolve_array(getattr(model, 'resid', None))
+            if resid is None:
+                resid = resolve_array(getattr(model, 'residuals_', None))
+            if resid is not None:
+                sigma2 = float(np.var(resid))
+        if sigma2 is None or sigma2 <= 0:
+            sigma2 = float(self.target_series.var() * 0.01)
         
         # Inicializar array para simulaciones
         n = len(self.target_series)
@@ -482,6 +639,12 @@ class TimeSeriesAnalyzer:
             print("Prophet no disponible. Instala: pip install prophet")
             return None
         
+        # Revisar caché
+        if self.cache_key and self.cache_key in TimeSeriesAnalyzer.PROPHET_MODEL_CACHE:
+            cached_model = TimeSeriesAnalyzer.PROPHET_MODEL_CACHE[self.cache_key]
+            self.trained_models['prophet'] = cached_model
+            return cached_model
+
         # Preparar datos para Prophet
         prophet_df = pd.DataFrame({
             'ds': self.target_series.index,
@@ -513,6 +676,8 @@ class TimeSeriesAnalyzer:
         try:
             model.fit(prophet_df)
             self.trained_models['prophet'] = model
+            if self.cache_key:
+                self._cache_prophet_model(self.cache_key, model)
             return model
         except Exception as e:
             print(f"Error ajustando Prophet: {e}")
@@ -636,6 +801,7 @@ class TimeSeriesAnalyzer:
         numeric_cols = features_df.select_dtypes(include=[np.number]).columns.tolist()
         if self.target_column in numeric_cols:
             numeric_cols.remove(self.target_column)
+        self.lstm_feature_names = numeric_cols.copy()
         
         # Crear secuencias
         X, y = [], []
@@ -665,9 +831,10 @@ class TimeSeriesAnalyzer:
         X_test = X_test_normalized.reshape(X_test.shape)
         
         # Normalizar target por separado
-        self.target_scaler = MinMaxScaler(feature_range=(0, 1))
-        y_train = self.target_scaler.fit_transform(y_train.reshape(-1, 1)).flatten()
-        y_test = self.target_scaler.transform(y_test.reshape(-1, 1)).flatten()
+        self.target_scaler = MinMaxScaler(feature_range=(0, 1)) if SKLEARN_AVAILABLE and MinMaxScaler else None
+        if self.target_scaler:
+            y_train = self.target_scaler.fit_transform(y_train.reshape(-1, 1)).flatten()
+            y_test = self.target_scaler.transform(y_test.reshape(-1, 1)).flatten()
         
         return X_train, y_train, X_test, y_test
     
@@ -760,7 +927,7 @@ class TimeSeriesAnalyzer:
                 restore_best_weights=True
             ),
             ModelCheckpoint(
-                'best_lstm_model.h5',
+                'best_lstm_model.keras',
                 monitor='val_loss',
                 save_best_only=True
             )
@@ -1117,26 +1284,7 @@ class TimeSeriesAnalyzer:
         except Exception as e:
             results['naive_error'] = str(e)
         
-        # 2. ARIMA
-        if ARIMA_AVAILABLE:
-            try:
-                train_analyzer.fit_arima()
-                arima_result = train_analyzer.forecast_arima(steps=len(test_series))
-                arima_metrics = self._calculate_metrics(
-                    arima_result.predictions.values,
-                    test_series.values
-                )
-                results['arima'] = {
-                    'predictions': arima_result.predictions.tolist(),
-                    'metrics': arima_metrics,
-                    'parameters': arima_result.parameters,
-                    'confidence_intervals': arima_result.confidence_intervals.tolist() 
-                    if arima_result.confidence_intervals is not None else None
-                }
-            except Exception as e:
-                results['arima_error'] = str(e)
-        
-        # 3. Prophet
+        # 2. Prophet
         if PROPHET_AVAILABLE:
             try:
                 train_analyzer.fit_prophet()
@@ -1155,7 +1303,7 @@ class TimeSeriesAnalyzer:
             except Exception as e:
                 results['prophet_error'] = str(e)
         
-        # 4. LSTM (solo si hay suficientes datos)
+        # 3. LSTM (solo si hay suficientes datos)
         if LSTM_AVAILABLE and len(train_series) > 100:
             try:
                 # Reentrenar LSTM con datos de entrenamiento
@@ -1209,14 +1357,17 @@ class TimeSeriesAnalyzer:
         Returns:
             Dict con métricas
         """
+        def safe_scalar(value):
+            if value is None:
+                return None
+            if isinstance(value, (np.generic,)):
+                value = value.item()
+            if isinstance(value, float) and (np.isnan(value) or np.isinf(value)):
+                return None
+            return float(value)
+        
         if len(predictions) != len(actual) or len(predictions) == 0:
-            return {
-                'mae': np.nan,
-                'mse': np.nan,
-                'rmse': np.nan,
-                'mape': np.nan,
-                'r2': np.nan
-            }
+            return {k: None for k in ['mae', 'mse', 'rmse', 'mape', 'r2']}
         
         # Eliminar NaN
         mask = ~(np.isnan(predictions) | np.isnan(actual))
@@ -1224,13 +1375,7 @@ class TimeSeriesAnalyzer:
         actual_clean = actual[mask]
         
         if len(predictions_clean) == 0:
-            return {
-                'mae': np.nan,
-                'mse': np.nan,
-                'rmse': np.nan,
-                'mape': np.nan,
-                'r2': np.nan
-            }
+            return {k: None for k in ['mae', 'mse', 'rmse', 'mape', 'r2']}
         
         # Calcular métricas
         mae = np.mean(np.abs(predictions_clean - actual_clean))
@@ -1251,11 +1396,11 @@ class TimeSeriesAnalyzer:
         r2 = 1 - (ss_res / ss_tot) if ss_tot != 0 else np.nan
         
         return {
-            'mae': float(mae),
-            'mse': float(mse),
-            'rmse': float(rmse),
-            'mape': float(mape),
-            'r2': float(r2)
+            'mae': safe_scalar(mae),
+            'mse': safe_scalar(mse),
+            'rmse': safe_scalar(rmse),
+            'mape': safe_scalar(mape),
+            'r2': safe_scalar(r2)
         }
     
     def _calculate_lstm_feature_importance(self, model, X_test, y_test) -> Dict:
@@ -1286,7 +1431,8 @@ class TimeSeriesAnalyzer:
             
             # Importancia como incremento en pérdida
             importance = permuted_loss - baseline_loss
-            feature_importance[f'feature_{i}'] = float(importance)
+            feature_name = self.lstm_feature_names[i] if i < len(self.lstm_feature_names) else f'feature_{i}'
+            feature_importance[feature_name] = float(importance)
         
         return feature_importance
     
@@ -1300,41 +1446,44 @@ class TimeSeriesAnalyzer:
         Returns:
             Dict con reporte completo
         """
+        historical_df = self.df.reset_index()
+        if historical_df.columns[0] != 'Date':
+            historical_df = historical_df.rename(columns={historical_df.columns[0]: 'Date'})
+        historical_df['Date'] = pd.to_datetime(historical_df['Date']).dt.tz_localize(None)
+
+        historical_records = []
+        for _, row in historical_df.iterrows():
+            record = {'Date': self._format_timestamp(row['Date'])}
+            for col in historical_df.columns:
+                if col == 'Date':
+                    continue
+                record[col] = self._clean_number(row[col])
+            historical_records.append(record)
+        
         report = {
             'exploratory_analysis': self.exploratory_analysis(),
             'models_comparison': self.compare_models(steps=min(30, len(self.target_series) // 4)),
             'forecasts': {},
-            'monte_carlo_simulations': {},
-            'recommendations': {}
+            'recommendations': {},
+            'historical_data': historical_records,
+            'target_column': self.target_column
         }
         
         # Pronósticos individuales
         try:
-            report['forecasts']['naive'] = self.forecast_naive(steps=steps).__dict__
+            report['forecasts']['naive'] = self._forecast_to_dict(self.forecast_naive(steps=steps))
         except Exception as e:
             report['forecasts']['naive_error'] = str(e)
         
-        if ARIMA_AVAILABLE:
-            try:
-                report['forecasts']['arima'] = self.forecast_arima(steps=steps).__dict__
-                report['monte_carlo_simulations']['arima'] = self.monte_carlo_arima(
-                    steps=steps, simulations=1000
-                ).__dict__
-            except Exception as e:
-                report['forecasts']['arima_error'] = str(e)
-        
         if PROPHET_AVAILABLE:
             try:
-                report['forecasts']['prophet'] = self.forecast_prophet(steps=steps).__dict__
+                report['forecasts']['prophet'] = self._forecast_to_dict(self.forecast_prophet(steps=steps))
             except Exception as e:
                 report['forecasts']['prophet_error'] = str(e)
         
         if LSTM_AVAILABLE and len(self.target_series) > 100:
             try:
-                report['forecasts']['lstm'] = self.forecast_lstm(steps=steps).__dict__
-                report['monte_carlo_simulations']['lstm'] = self.monte_carlo_lstm(
-                    steps=steps, simulations=1000
-                ).__dict__
+                report['forecasts']['lstm'] = self._forecast_to_dict(self.forecast_lstm(steps=steps))
             except Exception as e:
                 report['forecasts']['lstm_error'] = str(e)
         

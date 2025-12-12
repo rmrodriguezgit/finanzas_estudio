@@ -9,6 +9,43 @@ import pandas as pd
 import numpy as np
 from datetime import datetime
 import traceback
+from dataclasses import asdict, is_dataclass
+from typing import Any
+import math
+
+
+def sanitize(value: Any):
+    """Convertir objeto a formato JSON-safe."""
+    if value is None:
+        return None
+    if isinstance(value, float):
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return value
+    if isinstance(value, dict):
+        return {k: sanitize(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [sanitize(v) for v in value]
+    if isinstance(value, pd.Series):
+        series = value.copy()
+        series = series.where(pd.notna(series), None)
+        if isinstance(series.index, pd.DatetimeIndex):
+            return {idx.isoformat(): sanitize(val) for idx, val in series.items()}
+        return series.to_list()
+    if isinstance(value, pd.DataFrame):
+        df = value.copy().where(pd.notna(value), None)
+        return df.to_dict(orient='records')
+    if isinstance(value, pd.Timestamp):
+        return value.isoformat()
+    if isinstance(value, np.ndarray):
+        return sanitize(value.tolist())
+    if isinstance(value, (np.generic,)):
+        return value.item()
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if is_dataclass(value):
+        return sanitize(asdict(value))
+    return value
 
 
 @api_blueprint.route('/time-series/explore', methods=['POST'])
@@ -39,9 +76,11 @@ def explore_time_series():
             df.set_index('Date', inplace=True)
         
         target_column = data.get('target_column', 'Close')
+        period = data.get('period', 'custom')
         
         # Crear analizador
-        analyzer = TimeSeriesAnalyzer(df, target_column=target_column)
+        cache_key = f"{data.get('ticker','UNKNOWN')}_{period}_{len(df)}"
+        analyzer = TimeSeriesAnalyzer(df, target_column=target_column, cache_key=cache_key)
         
         # Análisis exploratorio
         exploration = analyzer.exploratory_analysis()
@@ -62,7 +101,7 @@ def explore_time_series():
             'data_points': len(df)
         }
         
-        return jsonify(response)
+        return jsonify(sanitize(response))
         
     except Exception as e:
         current_app.logger.error(f"Error en exploración de series temporales: {str(e)}")
@@ -101,15 +140,15 @@ def forecast_time_series():
         
         target_column = data.get('target_column', 'Close')
         steps = data.get('steps', 30)
-        requested_models = data.get('models', ['arima', 'prophet', 'lstm', 'naive'])
-        include_monte_carlo = data.get('include_monte_carlo', True)
+        requested_models = data.get('models', ['prophet', 'lstm', 'naive'])
         
         # Validar que haya suficientes datos
         if len(df) < 50:
             return jsonify({'error': 'Se necesitan al menos 50 puntos de datos'}), 400
         
         # Crear analizador
-        analyzer = TimeSeriesAnalyzer(df, target_column=target_column)
+        cache_key = f"{data.get('ticker','UNKNOWN')}_{steps}_{len(df)}"
+        analyzer = TimeSeriesAnalyzer(df, target_column=target_column, cache_key=cache_key)
         
         # Generar reporte completo
         report = analyzer.generate_forecast_report(steps=steps)
@@ -125,8 +164,6 @@ def forecast_time_series():
             report['forecasts'] = filtered_forecasts
         
         # Filtrar simulaciones Monte Carlo
-        if not include_monte_carlo and 'monte_carlo_simulations' in report:
-            report.pop('monte_carlo_simulations')
         
         # Agregar metadatos
         report['metadata'] = {
@@ -138,7 +175,7 @@ def forecast_time_series():
             'analysis_date': datetime.now().isoformat()
         }
         
-        return jsonify(report)
+        return jsonify(sanitize(report))
         
     except Exception as e:
         current_app.logger.error(f"Error en pronóstico de series temporales: {str(e)}")
@@ -179,7 +216,8 @@ def compare_time_series_models():
         if len(df) < 100:
             return jsonify({'error': 'Se necesitan al menos 100 puntos de datos para comparación'}), 400
         
-        analyzer = TimeSeriesAnalyzer(df, target_column=target_column)
+        cache_key = f"{data.get('ticker','UNKNOWN')}_{data.get('period','custom')}_{len(df)}"
+        analyzer = TimeSeriesAnalyzer(df, target_column=target_column, cache_key=cache_key)
         
         # Comparar modelos
         comparison = analyzer.compare_models(test_size=test_size)
@@ -197,7 +235,7 @@ def compare_time_series_models():
             }
         }
         
-        return jsonify(response)
+        return jsonify(sanitize(response))
         
     except Exception as e:
         current_app.logger.error(f"Error en comparación de modelos: {str(e)}")
@@ -239,7 +277,8 @@ def monte_carlo_simulation():
         simulations = data.get('simulations', 1000)
         confidence_level = data.get('confidence_level', 0.95)
         
-        analyzer = TimeSeriesAnalyzer(df, target_column=target_column)
+        cache_key = f"{data.get('ticker','UNKNOWN')}_mc_{model_type}_{len(df)}"
+        analyzer = TimeSeriesAnalyzer(df, target_column=target_column, cache_key=cache_key)
         
         # Ejecutar simulación Monte Carlo según modelo
         if model_type == 'arima':
@@ -303,7 +342,7 @@ def monte_carlo_simulation():
             }
         }
         
-        return jsonify(response)
+        return jsonify(sanitize(response))
         
     except Exception as e:
         current_app.logger.error(f"Error en simulación Monte Carlo: {str(e)}")
