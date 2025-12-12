@@ -70,7 +70,7 @@
                     </h5>
                     <div>
                         <span class="badge bg-light text-dark">Unidad 6</span>
-                        <span class="badge bg-info">Modelos Profundos + Prophet</span>
+                        <span class="badge bg-info">ARIMA + Prophet + LSTM</span>
                     </div>
                 </div>
             </div>
@@ -114,6 +114,10 @@
                     
                     <div class="row mt-3">
                         <div class="col-12">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" id="useArima" checked>
+                                <label class="form-check-label" for="useArima">ARIMA</label>
+                            </div>
                             <div class="form-check form-check-inline">
                                 <input class="form-check-input" type="checkbox" id="useProphet" checked>
                                 <label class="form-check-label" for="useProphet">Prophet</label>
@@ -394,6 +398,18 @@
                             <div class="row">
                                 <div class="col-md-6">
                                     <div class="card mb-4">
+                                    <div class="card-header bg-primary text-white">
+                                        <h6 class="mb-0">
+                                            <i class="fas fa-wave-square"></i> Modelo ARIMA
+                                        </h6>
+                                    </div>
+                                    <div class="card-body">
+                                        <div id="arimaDetails">
+                                            <!-- Detalles ARIMA -->
+                                        </div>
+                                    </div>
+                                </div>
+                                    <div class="card mb-4">
                                         <div class="card-header bg-warning text-dark">
                                             <h6 class="mb-0">
                                                 <i class="fas fa-clock"></i> Modelo Prophet
@@ -518,6 +534,7 @@ let ensembleForecast = null;
 
 // Configuración
 const MODEL_CONFIG = {
+    arima: { color: '#0d6efd', name: 'ARIMA' },
     lstm: { color: '#198754', name: 'LSTM' },
     prophet: { color: '#ffc107', name: 'Prophet' },
     naive: { color: '#6c757d', name: 'Naive' },
@@ -554,6 +571,7 @@ async function runTimeSeriesAnalysis() {
     
     // Obtener modelos seleccionados
     const selectedModels = [];
+    if (document.getElementById('useArima').checked) selectedModels.push('arima');
     if (document.getElementById('useProphet').checked) selectedModels.push('prophet');
     if (document.getElementById('useLstm').checked) selectedModels.push('lstm');
     if (document.getElementById('useNaive').checked) selectedModels.push('naive');
@@ -1053,10 +1071,11 @@ function getCurrentPrice() {
 function renderForecastChart(forecasts) {
     const traces = [];
     const colors = {
-        lstm: '#198754',
-        prophet: '#ffc107',
-        naive: '#6c757d',
-        ensemble: '#6610f2'
+        arima: MODEL_CONFIG.arima?.color || '#0d6efd',
+        lstm: MODEL_CONFIG.lstm?.color || '#198754',
+        prophet: MODEL_CONFIG.prophet?.color || '#ffc107',
+        naive: MODEL_CONFIG.naive?.color || '#6c757d',
+        ensemble: MODEL_CONFIG.ensemble?.color || '#6610f2'
     };
     
     // Traza histórica real
@@ -1443,6 +1462,7 @@ function updateResidualAnalysis(comparison) {
 function updateModelsTab(analysis) {
     const forecasts = analysis.forecasts || {};
     
+    updateArimaDetails(forecasts.arima);
     updateLstmDetails(forecasts.lstm);
     updateProphetDetails(forecasts.prophet);
     
@@ -1450,6 +1470,63 @@ function updateModelsTab(analysis) {
     updateNaiveDetails(forecasts.naive, comparison.naive?.metrics);
     
     updateFeatureImportance(analysis);
+}
+
+function updateArimaDetails(arimaData) {
+    let html = '';
+    
+    if (arimaData && !arimaData.error) {
+        const params = arimaData.parameters || {};
+        const confIntervals = arimaData.confidence_intervals || [];
+        
+        html = `
+            <div class="mb-3">
+                <h6>Parámetros del Modelo</h6>
+                <div class="row">
+                    <div class="col-6">
+                        <small class="text-muted">Orden (p,d,q):</small><br>
+                        <strong>${params.order?.join(', ') || 'N/A'}</strong>
+                    </div>
+                    <div class="col-6">
+                        <small class="text-muted">AIC / BIC:</small><br>
+                        <strong>${params.aic?.toFixed(2) || 'N/A'} / ${params.bic?.toFixed(2) || 'N/A'}</strong>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mb-3">
+                <h6>Métricas de Ajuste</h6>
+                <div class="row">
+                    <div class="col-4">
+                        <small class="text-muted">RMSE:</small><br>
+                        <strong>${arimaData.metrics?.rmse?.toFixed(4) || 'N/A'}</strong>
+                    </div>
+                    <div class="col-4">
+                        <small class="text-muted">MAE:</small><br>
+                        <strong>${arimaData.metrics?.mae?.toFixed(4) || 'N/A'}</strong>
+                    </div>
+                    <div class="col-4">
+                        <small class="text-muted">R²:</small><br>
+                        <strong>${arimaData.metrics?.r2?.toFixed(4) || 'N/A'}</strong>
+                    </div>
+                </div>
+            </div>
+            
+            <div>
+                <h6>Interpretación</h6>
+                <p class="small text-muted">
+                    ARIMA captura relaciones lineales en series estacionarias. 
+                    ${params.order?.[1] > 0 ? 'Se aplicó diferenciación para eliminar tendencia.' : 'No requirió diferenciación.'}
+                    ${confIntervals?.length ? 'Incluye intervalos de confianza para cuantificar la incertidumbre.' : ''}
+                </p>
+            </div>
+        `;
+    } else {
+        html = '<div class="alert alert-warning">Modelo ARIMA no disponible</div>';
+    }
+    
+    const container = document.getElementById('arimaDetails');
+    if (container) container.innerHTML = html;
 }
 
 function updateNaiveDetails(naiveData, comparisonMetrics) {

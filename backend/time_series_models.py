@@ -16,11 +16,19 @@ try:
     from statsmodels.tsa.arima.model import ARIMA
     from statsmodels.tsa.statespace.sarimax import SARIMAX
     from statsmodels.tsa.stattools import adfuller
-    from pmdarima import auto_arima
     ARIMA_AVAILABLE = True
 except ImportError:
     ARIMA_AVAILABLE = False
-    print("⚠️ ARIMA no disponible. Instala: pip install pmdarima statsmodels")
+    ARIMA = SARIMAX = adfuller = None  # type: ignore
+    print("⚠️ statsmodels no disponible. Instala: pip install statsmodels")
+
+try:
+    from pmdarima import auto_arima
+    AUTO_ARIMA_AVAILABLE = True
+except ImportError:
+    AUTO_ARIMA_AVAILABLE = False
+    auto_arima = None  # type: ignore
+    print("⚠️ auto_arima no disponible. Instala: pip install pmdarima (opcional)")
 
 try:
     from prophet import Prophet
@@ -355,10 +363,13 @@ class TimeSeriesAnalyzer:
         
         series = self.target_series
         
-        if auto_select and len(series) > 50:
+        auto_order = None
+        auto_seasonal = None
+        
+        if auto_select and AUTO_ARIMA_AVAILABLE and len(series) > 50:
             try:
                 # Auto ARIMA para encontrar mejores parámetros
-                model = auto_arima(
+                auto_model = auto_arima(
                     series,
                     start_p=0, start_q=0,
                     max_p=5, max_q=5,
@@ -369,16 +380,21 @@ class TimeSeriesAnalyzer:
                     suppress_warnings=True,
                     stepwise=True
                 )
-                self.trained_models['arima'] = model
-                return model
+                auto_order = getattr(auto_model, 'order', None)
+                auto_seasonal = getattr(auto_model, 'seasonal_order', None)
+                auto_select = False  # Usaremos estos parámetros manualmente
             except Exception as e:
                 print(f"Auto ARIMA falló: {e}")
                 # Continuar con ARIMA manual
+        elif auto_select and not AUTO_ARIMA_AVAILABLE:
+            print("Auto ARIMA no disponible, usando configuración manual por defecto.")
         
         try:
             # ARIMA manual
             if order is None:
-                order = (1, 1, 1)  # Default
+                order = auto_order or (1, 1, 1)  # Default
+            if seasonal_order is None and auto_seasonal:
+                seasonal_order = auto_seasonal
             
             if seasonal_order is not None:
                 model = SARIMAX(
@@ -424,6 +440,7 @@ class TimeSeriesAnalyzer:
             end=len(self.target_series) + steps - 1,
             typ='levels'
         )
+        forecast_values = np.asarray(forecast_result, dtype=float).flatten()
         
         # Intervalos de confianza (si disponibles)
         conf_int = None
@@ -444,10 +461,11 @@ class TimeSeriesAnalyzer:
             forecast_dates = range(len(self.target_series), 
                                   len(self.target_series) + steps)
         
-        predictions = pd.Series(forecast_result.values, index=forecast_dates)
+        predictions = pd.Series(forecast_values, index=forecast_dates)
         
         # Métricas en datos de entrenamiento
-        metrics = self._calculate_metrics(model.fittedvalues, self.target_series)
+        fitted_vals = np.asarray(getattr(model, 'fittedvalues', []), dtype=float)
+        metrics = self._calculate_metrics(fitted_vals, self.target_series.values)
         
         return ForecastResult(
             model_name='ARIMA',
@@ -1284,7 +1302,26 @@ class TimeSeriesAnalyzer:
         except Exception as e:
             results['naive_error'] = str(e)
         
-        # 2. Prophet
+        # 2. ARIMA
+        if ARIMA_AVAILABLE:
+            try:
+                train_analyzer.fit_arima()
+                arima_result = train_analyzer.forecast_arima(steps=len(test_series))
+                arima_metrics = self._calculate_metrics(
+                    arima_result.predictions.values,
+                    test_series.values
+                )
+                results['arima'] = {
+                    'predictions': arima_result.predictions.tolist(),
+                    'metrics': arima_metrics,
+                    'parameters': arima_result.parameters,
+                    'confidence_intervals': arima_result.confidence_intervals.tolist() 
+                    if arima_result.confidence_intervals is not None else None
+                }
+            except Exception as e:
+                results['arima_error'] = str(e)
+        
+        # 3. Prophet
         if PROPHET_AVAILABLE:
             try:
                 train_analyzer.fit_prophet()
@@ -1303,7 +1340,7 @@ class TimeSeriesAnalyzer:
             except Exception as e:
                 results['prophet_error'] = str(e)
         
-        # 3. LSTM (solo si hay suficientes datos)
+        # 4. LSTM (solo si hay suficientes datos)
         if LSTM_AVAILABLE and len(train_series) > 100:
             try:
                 # Reentrenar LSTM con datos de entrenamiento
@@ -1474,6 +1511,12 @@ class TimeSeriesAnalyzer:
             report['forecasts']['naive'] = self._forecast_to_dict(self.forecast_naive(steps=steps))
         except Exception as e:
             report['forecasts']['naive_error'] = str(e)
+        
+        if ARIMA_AVAILABLE:
+            try:
+                report['forecasts']['arima'] = self._forecast_to_dict(self.forecast_arima(steps=steps))
+            except Exception as e:
+                report['forecasts']['arima_error'] = str(e)
         
         if PROPHET_AVAILABLE:
             try:

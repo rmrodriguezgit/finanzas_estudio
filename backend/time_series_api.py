@@ -140,7 +140,7 @@ def forecast_time_series():
         
         target_column = data.get('target_column', 'Close')
         steps = data.get('steps', 30)
-        requested_models = data.get('models', ['prophet', 'lstm', 'naive'])
+        requested_models = data.get('models', ['arima', 'prophet', 'lstm', 'naive'])
         
         # Validar que haya suficientes datos
         if len(df) < 50:
